@@ -1,0 +1,201 @@
+package com.example.netscope.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.netscope.data.CellDisplay
+import com.example.netscope.data.CellularInfo
+import com.example.netscope.data.Throughput
+import com.example.netscope.ui.components.InfoCard
+import com.example.netscope.ui.components.InfoRow
+import com.example.netscope.ui.components.MetricTile
+import com.example.netscope.ui.components.NoteText
+import com.example.netscope.ui.components.SectionTitle
+import com.example.netscope.ui.components.ToneBadge
+import java.util.Locale
+
+@Composable
+fun CellularScreen(info: CellularInfo, throughput: Throughput) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            InfoCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text(
+                            text = info.displayNetwork,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "当前数据网络",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ToneBadge(
+                        text = if (info.roaming) "漫游中" else "本地网络",
+                        tone = if (info.roaming) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+                }
+                InfoRow("运营商", info.operator)
+                InfoRow("SIM 运营商", info.simOperator)
+                InfoRow("实际接入", info.actualNetwork)
+                InfoRow("语音网络", info.voiceNetwork)
+                InfoRow("运营商标识", info.overrideNetwork)
+                InfoRow("SIM 状态", info.simState)
+            }
+        }
+
+        item {
+            SectionTitle("连接速率")
+            InfoCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricTile(
+                        label = "估计下行带宽",
+                        value = info.estimatedDownKbps?.let { (it / 1000f).f1() } ?: "—",
+                        unit = "Mbps",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "估计上行带宽",
+                        value = info.estimatedUpKbps?.let { (it / 1000f).f1() } ?: "—",
+                        unit = "Mbps",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MetricTile(
+                        label = "实时下行",
+                        value = throughput.mobileDownMbps.f1(),
+                        unit = "Mbps",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "实时上行",
+                        value = throughput.mobileUpMbps.f1(),
+                        unit = "Mbps",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                NoteText("估计带宽来自系统 NetworkCapabilities；实时速率按 1 秒窗口统计移动数据流量，不含 Wi-Fi。")
+            }
+        }
+
+        item {
+            SectionTitle("信号质量")
+            InfoCard {
+                InfoRow("信号等级", info.signal.level?.let { "$it / 4" } ?: "—")
+                InfoRow("参考 RSSI", dbm(info.signal.dbm))
+                InfoRow("NR SS-RSRP", dbm(info.signal.nrRsrp))
+                InfoRow("NR SS-RSRQ", dbValue(info.signal.nrRsrq))
+                InfoRow("NR SS-SINR", dbValue(info.signal.nrSinr))
+                InfoRow("LTE RSRP", dbm(info.signal.lteRsrp))
+                InfoRow("LTE RSRQ", dbValue(info.signal.lteRsrq))
+                InfoRow("LTE SINR", dbValue(info.signal.lteSinr))
+                InfoRow("LTE RSSI", dbm(info.signal.lteRssi))
+            }
+        }
+
+        item {
+            SectionTitle("小区与频段（${info.cells.size}）")
+        }
+
+        itemsIndexed(info.cells) { _, cell ->
+            CellCard(cell)
+        }
+
+        item {
+            if (info.observedBands.isNotEmpty()) {
+                SectionTitle("已观测频段")
+                InfoCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        info.observedBands.forEach { ToneBadge(it) }
+                    }
+                    NoteText("n 开头为 5G NR 频段，B 开头为 LTE 频段。频段来自系统上报或 ARFCN 按 3GPP 频率栅格反推。")
+                }
+            }
+        }
+
+        item {
+            if (info.error != null) {
+                InfoCard {
+                    Text(
+                        text = "读取失败：${info.error}",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+            NoteText("提示：部分机型/运营商会限制 CellInfo 与 ARFCN 的上报；非 SA 模式下 5G 小区可能不会出现在列表里。")
+        }
+    }
+}
+
+@Composable
+private fun CellCard(cell: CellDisplay) {
+    InfoCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${cell.technology}  ·  ${cell.band}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+            )
+            if (cell.serving) ToneBadge("服务小区")
+        }
+        InfoRow("频率范围", cell.frequency)
+        if (cell.arfcn != null) InfoRow("ARFCN / EARFCN", cell.arfcn.toString())
+        if (cell.pci != null) InfoRow("物理小区 ID", cell.pci.toString())
+        if (cell.cellId != null) InfoRow("小区 ID", cell.cellId!!)
+        if (cell.plmn != null) InfoRow("PLMN", cell.plmn!!)
+        if (cell.rsrp != null) InfoRow("RSRP", dbm(cell.rsrp))
+        if (cell.rsrq != null) InfoRow("RSRQ", dbValue(cell.rsrq))
+        if (cell.sinr != null) InfoRow("SINR", dbValue(cell.sinr))
+        if (cell.rssi != null) InfoRow("RSSI", dbm(cell.rssi))
+    }
+}
+
+private fun dbm(value: Int?): String = value?.let { "$it dBm" } ?: "—"
+
+private fun dbValue(value: Int?): String = value?.let { "$it dB" } ?: "—"
+
+private fun Float.f1(): String = String.format(Locale.getDefault(), "%.1f", this)

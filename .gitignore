@@ -1,0 +1,36 @@
+# 本地工具链 / IDE
+.tools/
+.idea/
+*.iml
+local.properties
+.DS_Store
+
+# 调试截图与临时文件
+screen-*.png
+crop-*.png
+*.log
+*.tmp
+
+# 构建产物
+**/build/
+**/.gradle/
+**/.hvigor/
+**/oh_modules/
+**/.cxx/
+**/node_modules/
+
+# 安装包建议通过 GitHub Releases 分发
+*.apk
+*.hap
+*.app
+
+# 鸿蒙本地签名材料与配置
+.ohos/
+.hdc/
+*.p12
+*.cer
+*.p7b
+*.csr
+
+# 会话数据
+.workbuddy/

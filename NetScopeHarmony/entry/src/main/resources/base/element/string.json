@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "NetScope network monitor"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "NetScope entry ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NetScope"
+    },
+    {
+      "name": "perm_network_reason",
+      "value": "用于读取当前注册网络制式、运营商和信号状态"
+    },
+    {
+      "name": "perm_wifi_reason",
+      "value": "用于读取当前 Wi-Fi 连接协议、速率和频段信息"
+    }
+  ]
+}
