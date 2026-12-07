@@ -48,9 +48,12 @@
 
 ```bash
 cd NetScope
+gradle wrapper --gradle-version 8.7   # 首次构建需先生成二进制 wrapper jar（未随仓库提交）
 ./gradlew assembleDebug      # Windows: gradlew.bat assembleDebug
 ./gradlew installDebug       # 安装到已连接的设备
 ```
+
+也可以直接用 Android Studio 打开 `NetScope/` 目录构建，无需 wrapper jar。
 
 产物：`NetScope/app/build/outputs/apk/debug/app-debug.apk`
 
