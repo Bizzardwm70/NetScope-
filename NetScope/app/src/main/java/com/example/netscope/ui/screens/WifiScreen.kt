@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.QuestionMark
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,11 +29,15 @@ import androidx.compose.ui.unit.sp
 import com.example.netscope.data.StandardSupport
 import com.example.netscope.data.Throughput
 import com.example.netscope.data.WifiSnapshot
+import com.example.netscope.ui.components.ChannelStrengthChart
 import com.example.netscope.ui.components.InfoCard
 import com.example.netscope.ui.components.InfoRow
 import com.example.netscope.ui.components.MetricTile
 import com.example.netscope.ui.components.NoteText
 import com.example.netscope.ui.components.SectionTitle
+import com.example.netscope.ui.components.SignalGrades
+import com.example.netscope.ui.components.SignalLegend
+import com.example.netscope.ui.components.SignalMetricRow
 import com.example.netscope.ui.components.ToneBadge
 import java.util.Locale
 
@@ -75,7 +80,7 @@ fun WifiScreen(
                 InfoRow("频段 / 信道", if (wifi.channel != null) "${wifi.band} · CH ${wifi.channel}" else wifi.band)
                 InfoRow("频率", wifi.frequencyMhz?.let { "$it MHz" } ?: "—")
                 InfoRow("BSSID", wifi.bssid)
-                InfoRow("信号强度", wifi.rssi?.let { "$it dBm" } ?: "—")
+                SignalMetricRow("信号强度", wifi.rssi, "dBm") { SignalGrades.wifiRssi(it) }
                 InfoRow("安全协议", wifi.security)
             }
         }
@@ -142,6 +147,20 @@ fun WifiScreen(
         }
 
         item {
+            SectionTitle(
+                text = "Wi-Fi 信道强度图",
+                trailing = { ToneBadge("按频段 · 同信道取最强", tone = SignalGrades.StrongColor) },
+            )
+            InfoCard {
+                ChannelStrengthChart(aps = wifi.scanAll, currentChannel = wifi.channel)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SignalLegend()
+                NoteText("柱子高度对应 RSSI（-100 ~ -25 dBm，越高越强），颜色按强 / 中 / 弱三色分级；" +
+                    "描边柱为当前连接信道。同一信道存在多个 AP 时取其中最强值。")
+            }
+        }
+
+        item {
             SectionTitle("附近热点（按信号强度）")
         }
 
@@ -161,7 +180,8 @@ fun WifiScreen(
                     Text(
                         text = "${ap.rssi} dBm",
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
+                        color = SignalGrades.color(SignalGrades.wifiRssi(ap.rssi)),
                     )
                 }
                 Row(

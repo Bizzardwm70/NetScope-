@@ -1,11 +1,11 @@
 # NetScope 网络频谱仪
 
-> 已编译好的安装包：`NetScope-v1.0-debug.apk`（19 MB，Debug 签名，Android 8.0 / API 26 及以上）。直接传到手机安装即可，无需再编译。
+> 已编译好的安装包：`NetScope-v1.1.0-debug.apk`（19 MB，versionName 1.1 / versionCode 2，Debug 签名，Android 8.0 / API 26 及以上）。直接传到手机安装即可，无需再编译。
 
 一个用 Kotlin + Jetpack Compose (Material 3) 编写的 Android 应用，用于查看：
 
-1. **5G 网络频段与连接速率** — 当前 NR / LTE 小区、NR-ARFCN、反推频段号与频率范围、RSRP/RSRQ/SINR、系统估计带宽与 1 秒窗口实时吞吐量。
-2. **手机支持的 Wi-Fi 协议** — 通过 `WifiManager.isWifiStandardSupported()` 检测 Wi-Fi 4/5/6/6E/7 芯片能力，并显示当前连接的协商速率、频段、信道、安全协议与附近热点。
+1. **5G 网络频段与连接速率** — 当前 NR / LTE 小区、NR-ARFCN、反推频段号与频率范围、RSRP/RSRQ/SINR（绿强 / 黄中 / 红弱三色分级）、系统估计带宽与 1 秒窗口实时吞吐量。
+2. **手机支持的 Wi-Fi 协议** — 通过 `WifiManager.isWifiStandardSupported()` 检测 Wi-Fi 4/5/6/6E/7 芯片能力，并显示当前连接的协商速率、频段、信道、安全协议、附近热点与 **Wi-Fi 信道强度图**。
 3. **5G 到 3G 的通信协议** — 当前制式（SA/NSA/LTE/3G）识别，以及 5G NR、4G LTE/LTE-A、3G WCDMA/TD-SCDMA、CDMA2000 的协议要点和实测频段。
 
 ## 一、编译方法
@@ -53,7 +53,23 @@
 - **Wi-Fi 协议检测**：`WifiManager.isWifiStandardSupported(ScanResult.WIFI_STANDARD_*)`（API 30+），Wi-Fi 7 需要 API 33+；6 GHz 支持通过扫描结果中是否存在 5.9–7.1 GHz 热点辅助判断。
 - **实时速率**：`TrafficStats` 采样，1 秒窗口计算 Mbps；移动数据与 Wi-Fi 分别统计。链路带宽来自 `NetworkCapabilities.getLinkDownstreamBandwidthKbps()`，Wi-Fi 协商速率来自 `WifiInfo.getLinkSpeed()`。
 
-## 四、能力边界（重要）
+## 四、三色信号分级与 Wi‑Fi 信道强度图
+
+全部信号指标统一用 **绿 = 强 / 黄 = 中 / 红 = 弱** 标注，阈值如下：
+
+| 指标 | 强（绿） | 中（黄） | 弱（红） |
+| --- | --- | --- | --- |
+| RSRP | ≥ -90 dBm | -90 ~ -105 dBm | < -105 dBm |
+| RSRQ | ≥ -10 dB | -10 ~ -17 dB | < -17 dB |
+| SINR | ≥ 13 dB | 0 ~ 13 dB | < 0 dB |
+| RSSI（蜂窝） | ≥ -65 dBm | -65 ~ -85 dBm | < -85 dBm |
+| RSSI（Wi‑Fi） | ≥ -60 dBm | -60 ~ -70 dBm | < -70 dBm |
+
+- 蜂窝页的「信号质量」区和每个小区卡片中的 RSRP / RSRQ / SINR / RSSI 均同时显示数值与三色等级标记。
+- Wi‑Fi 页新增「Wi‑Fi 信道强度图」：按 2.4 / 5 / 6 GHz 分组，同一信道取扫描到的最强 AP，柱子高度映射 RSSI（-100 ~ -25 dBm），颜色表示强弱，描边柱为当前连接信道。
+- 阈值为行业常用口径，不同厂商实现略有差异，仅供参考。
+
+## 五、能力边界（重要）
 
 Android 公开 API 存在以下限制，不是代码缺陷：
 
@@ -63,7 +79,7 @@ Android 公开 API 存在以下限制，不是代码缺陷：
 - **Wi-Fi MAC 随机化**。Android 6+ 通常只能读到 `02:00:00:00:00:00`。
 - **部分国产 ROM 限制后台扫描热点**，列表为空时请手动刷新。
 
-## 五、目录结构
+## 六、目录结构
 
 ```
 NetScope/
@@ -77,6 +93,7 @@ NetScope/
 │   └── ui/
 │       ├── theme/                       # Material 3 主题
 │       ├── components/Common.kt         # 通用卡片/指标组件
+│       ├── components/SignalGrade.kt    # 三色分级、信号指标行、信道强度图
 │       └── screens/                     # 蜂窝 / WiFi / 协议 三个页面
 └── app/src/main/AndroidManifest.xml
 ```

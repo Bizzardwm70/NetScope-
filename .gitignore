@@ -23,6 +23,16 @@ crop-*.png
 *.apk
 *.hap
 *.app
+*.ipa
+*.dSYM.zip
+
+# Gradle Wrapper 二进制（新克隆可用 gradle wrapper --gradle-version 8.7 生成）
+**/gradle/wrapper/gradle-wrapper.jar
+
+# iOS / Xcode 本地产物
+**/DerivedData/
+**/xcuserdata/
+*.xcuserstate
 
 # 鸿蒙本地签名材料与配置
 .ohos/

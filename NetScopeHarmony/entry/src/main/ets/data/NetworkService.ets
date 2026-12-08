@@ -297,6 +297,23 @@ function bandText(band: number): string {
   return '—';
 }
 
+/** 由中心频率换算 Wi-Fi 信道号，无法换算时返回 0 */
+function channelOfFrequency(mhz: number): number {
+  if (mhz >= 2412 && mhz <= 2472) {
+    return Math.floor((mhz - 2407) / 5);
+  }
+  if (mhz === 2484) {
+    return 14;
+  }
+  if (mhz >= 5000 && mhz <= 5895) {
+    return Math.floor((mhz - 5000) / 5);
+  }
+  if (mhz >= 5955 && mhz <= 7115) {
+    return Math.floor((mhz - 5950) / 5);
+  }
+  return 0;
+}
+
 export function ipToString(value: number): string {
   if (value === 0) {
     return '—';
@@ -342,6 +359,7 @@ export async function readWifi(): Promise<WifiSnapshot> {
     snap.category = wifiCategoryText(info.supportedWifiCategory);
     snap.band = bandText(info.band);
     snap.frequency = info.frequency;
+    snap.channel = channelOfFrequency(info.frequency);
     snap.channelWidth = channelWidthText(info.channelWidth);
     snap.rssi = info.rssi;
     snap.linkSpeed = info.linkSpeed;
@@ -369,10 +387,12 @@ export async function readWifi(): Promise<WifiSnapshot> {
     for (const ap of scanned) {
       if (ap.ssid.length > 0) {
         items.push(new ApItem(ap.ssid, ap.rssi, bandText(ap.band), ap.frequency,
-          securityText(ap.securityType), wifiCategoryText(ap.supportedWifiCategory)));
+          channelOfFrequency(ap.frequency), securityText(ap.securityType),
+          wifiCategoryText(ap.supportedWifiCategory)));
       }
     }
     items.sort((a: ApItem, b: ApItem) => b.rssi - a.rssi);
+    snap.scanAll = items;
     snap.apList = items.slice(0, 8);
   } catch (error) {
     if (snap.error.length === 0) {

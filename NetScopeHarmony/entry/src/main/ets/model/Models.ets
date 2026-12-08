@@ -42,15 +42,17 @@ export class ApItem {
   rssi: number;
   band: string;
   frequency: number;
+  channel: number;
   security: string;
   category: string;
 
   constructor(ssid: string, rssi: number, band: string, frequency: number,
-    security: string, category: string) {
+    channel: number, security: string, category: string) {
     this.ssid = ssid;
     this.rssi = rssi;
     this.band = band;
     this.frequency = frequency;
+    this.channel = channel;
     this.security = security;
     this.category = category;
   }
@@ -65,6 +67,7 @@ export class WifiSnapshot {
   category: string = '—';
   band: string = '—';
   frequency: number = 0;
+  channel: number = 0;
   channelWidth: string = '—';
   rssi: number = 0;
   linkSpeed: number = 0;
@@ -76,6 +79,8 @@ export class WifiSnapshot {
   dns: string = '—';
   features: string[] = [];
   apList: ApItem[] = [];
+  /** 全量扫描结果，用于信道强度图；apList 仅展示最强的 8 个 */
+  scanAll: ApItem[] = [];
   throughput: Throughput = new Throughput(0, 0);
   error: string = '';
 }

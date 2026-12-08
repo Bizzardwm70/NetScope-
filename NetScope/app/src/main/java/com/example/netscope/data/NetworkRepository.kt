@@ -329,10 +329,8 @@ class NetworkRepository(context: Context) {
         val frequency = info?.frequency?.takeIf { it > 0 }
         val dhcp = runCatching { wifiManager.dhcpInfo }.getOrNull()
 
-        val nearby = scanResults
+        val allAps = scanResults
             .filter { it.SSID != null && it.SSID.isNotBlank() }
-            .sortedByDescending { it.level }
-            .take(8)
             .map { ap ->
                 ApInfo(
                     ssid = ap.SSID.trim('"').ifBlank { "<隐藏网络>" },
@@ -343,6 +341,7 @@ class NetworkRepository(context: Context) {
                     security = securityOf(ap.capabilities),
                 )
             }
+        val nearby = allAps.sortedByDescending { it.rssi }.take(8)
 
         return WifiSnapshot(
             connected = connected,
@@ -364,6 +363,7 @@ class NetworkRepository(context: Context) {
             has6GHzAp = scanResults.any { it.frequency in 5900..7125 } ||
                 (frequency != null && frequency in 5900..7125),
             nearby = nearby,
+            scanAll = allAps,
         )
     }
 

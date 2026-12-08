@@ -1,6 +1,10 @@
 import { CellularSnapshot, WifiSnapshot, SignalItem, ApItem, BandResult, Throughput } from '../model/Models';
 import { readCellular, readWifi } from '../data/NetworkService';
 import { resolveNrArfcn, formatMhz } from '../data/BandTables';
+import {
+  gradeRsrp, gradeRsrq, gradeSinr, gradeRssi, gradeWifiRssi,
+  gradeColor, gradeLabel, gradeBg, buildChannelItems, ChannelBarItem
+} from '../data/SignalGrade';
 
 interface ProtocolInfo {
   title: string;
@@ -19,9 +23,65 @@ struct Index {
   @State private lastUpdate: string = '尚未刷新';
   @State private arfcnInput: string = '';
   @State private bandResult: BandResult = new BandResult();
+  @State private rsrpInput: string = '';
+  @State private rsrqInput: string = '';
+  @State private sinrInput: string = '';
 
   private timerId: number = -1;
   private refreshing: boolean = false;
+
+  private numberOrZero(text: string): number {
+    const value: number = Number(text);
+    return isFinite(value) ? value : 0;
+  }
+
+  private buildBars(): ChannelBarItem[] {
+    return buildChannelItems(this.wifi.scanAll, this.wifi.channel);
+  }
+
+  private barsFor(band: string): ChannelBarItem[] {
+    return this.buildBars().filter((bar: ChannelBarItem) => bar.band === band);
+  }
+
+  @Builder
+  gradeBadge(text: string, grade: string) {
+    Text(text)
+      .fontSize(10)
+      .fontColor(gradeColor(grade))
+      .backgroundColor(gradeBg(grade))
+      .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+      .borderRadius(5)
+      .margin({ left: 6 })
+  }
+
+  @Builder
+  signalLegend() {
+    Row() {
+      this.gradeBadge('强', 'strong')
+      this.gradeBadge('中', 'medium')
+      this.gradeBadge('弱', 'weak')
+    }
+    .width('100%')
+    .margin({ top: 6, bottom: 4 })
+  }
+
+  @Builder
+  channelBar(bar: ChannelBarItem) {
+    Column() {
+      Text(bar.rssi.toString()).fontSize(9).fontColor(bar.color)
+      Column()
+        .width(22)
+        .height(bar.height)
+        .backgroundColor(bar.color)
+        .borderRadius({ topLeft: 4, topRight: 4 })
+        .border(bar.current ? { width: 1, color: '#0A59F7' } : { width: 0, color: '#FFFFFF' })
+      Text(bar.channel.toString())
+        .fontSize(9)
+        .fontColor(bar.current ? '#0A59F7' : '#64748B')
+    }
+    .margin({ right: 6 })
+    .justifyContent(FlexAlign.End)
+  }
 
   private protocols: ProtocolInfo[] = [
     {
@@ -219,16 +279,18 @@ struct Index {
         .borderRadius(12)
         .margin({ bottom: 12 })
 
-        this.card('各制式信号', '同一卡槽可能同时上报 LTE 与 NR 信号')
+        this.card('各制式信号', '同一卡槽可能同时上报 LTE 与 NR 信号 · 绿强 / 黄中 / 红弱')
         Column() {
           ForEach(this.cell.signals, (item: SignalItem) => {
             Row() {
               Text(item.type).fontSize(13).fontColor('#182230').layoutWeight(1)
-              Text('格数 ' + item.level.toString()).fontSize(12).fontColor('#64748B').margin({ right: 12 })
+              Text('格数 ' + item.level.toString()).fontSize(12).fontColor('#64748B').margin({ right: 10 })
               Text(item.dbm.toString() + ' dBm')
                 .fontSize(12)
-                .fontColor(item.dbm >= -95 ? '#16A34A' : '#F59E0B')
+                .fontColor(gradeColor(gradeRssi(item.dbm)))
                 .fontWeight(FontWeight.Medium)
+                .margin({ right: 8 })
+              this.gradeBadge(gradeLabel(gradeRssi(item.dbm)), gradeRssi(item.dbm))
             }
             .width('100%')
             .padding({ top: 7, bottom: 7 })
@@ -236,9 +298,79 @@ struct Index {
           if (this.cell.signals.length === 0) {
             Text('暂无信号数据，请确认已插入 SIM 卡').fontSize(12).fontColor('#94A3B8')
           }
+          Divider().color('#E2E8F0').height(1).margin({ top: 6, bottom: 4 })
+          this.signalLegend()
+          Text('分级阈值：RSSI ≥ -65 强，-65 ~ -85 中，< -85 弱（dBm）。鸿蒙公开 API 仅提供信号等级与 dBm，不提供 RSRQ / SINR 原始值。')
+            .fontSize(11)
+            .fontColor('#94A3B8')
+            .lineHeight(17)
         }
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 10 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+
+        this.card('信号参数手动评估', 'RSRP / RSRQ / SINR · 输入测量值即时三色分级')
+        Column() {
+          Text('公开 API 不提供这些原始测量值。可从工程模式或网络信息中读取后在此评估。')
+            .fontSize(11)
+            .fontColor('#94A3B8')
+            .lineHeight(17)
+            .margin({ bottom: 8 })
+
+          Row() {
+            Text('RSRP').fontSize(13).fontColor('#64748B').width(52)
+            TextInput({ placeholder: '如 -95', text: this.rsrpInput })
+              .fontSize(13)
+              .layoutWeight(1)
+              .height(36)
+              .backgroundColor('#F8FAFC')
+              .onChange((value: string) => { this.rsrpInput = value; })
+            Text('dBm').fontSize(11).fontColor('#94A3B8').margin({ left: 6 })
+            this.gradeBadge(gradeLabel(gradeRsrp(this.numberOrZero(this.rsrpInput))),
+              gradeRsrp(this.numberOrZero(this.rsrpInput)))
+          }
+          .width('100%')
+          .margin({ bottom: 6 })
+
+          Row() {
+            Text('RSRQ').fontSize(13).fontColor('#64748B').width(52)
+            TextInput({ placeholder: '如 -12', text: this.rsrqInput })
+              .fontSize(13)
+              .layoutWeight(1)
+              .height(36)
+              .backgroundColor('#F8FAFC')
+              .onChange((value: string) => { this.rsrqInput = value; })
+            Text('dB').fontSize(11).fontColor('#94A3B8').margin({ left: 6 })
+            this.gradeBadge(gradeLabel(gradeRsrq(this.numberOrZero(this.rsrqInput))),
+              gradeRsrq(this.numberOrZero(this.rsrqInput)))
+          }
+          .width('100%')
+          .margin({ bottom: 6 })
+
+          Row() {
+            Text('SINR').fontSize(13).fontColor('#64748B').width(52)
+            TextInput({ placeholder: '如 8', text: this.sinrInput })
+              .fontSize(13)
+              .layoutWeight(1)
+              .height(36)
+              .backgroundColor('#F8FAFC')
+              .onChange((value: string) => { this.sinrInput = value; })
+            Text('dB').fontSize(11).fontColor('#94A3B8').margin({ left: 6 })
+            this.gradeBadge(gradeLabel(gradeSinr(this.numberOrZero(this.sinrInput))),
+              gradeSinr(this.numberOrZero(this.sinrInput)))
+          }
+          .width('100%')
+
+          Divider().color('#E2E8F0').height(1).margin({ top: 10, bottom: 6 })
+          Text('RSRP：≥ -90 / < -105 dBm　RSRQ：≥ -10 / < -17 dB　SINR：≥ 13 / < 0 dB')
+            .fontSize(11)
+            .fontColor('#94A3B8')
+            .lineHeight(17)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 12 })
         .backgroundColor('#FFFFFF')
         .borderRadius(12)
         .margin({ bottom: 12 })
@@ -308,7 +440,20 @@ struct Index {
           this.infoRow('频段', this.wifi.band)
           this.infoRow('频率', this.wifi.frequency > 0 ? this.wifi.frequency.toString() + ' MHz' : '—')
           this.infoRow('信道带宽', this.wifi.channelWidth)
-          this.infoRow('信号强度', this.wifi.rssi !== 0 ? this.wifi.rssi.toString() + ' dBm' : '—')
+          this.infoRow('信道号', this.wifi.channel > 0 ? 'CH ' + this.wifi.channel.toString() : '—')
+          Row() {
+            Text('信号强度').fontSize(13).fontColor('#64748B').width('38%')
+            Text(this.wifi.rssi !== 0 ? this.wifi.rssi.toString() + ' dBm' : '—')
+              .fontSize(13)
+              .fontColor(gradeColor(gradeWifiRssi(this.wifi.rssi)))
+              .fontWeight(FontWeight.Medium)
+              .layoutWeight(1)
+              .textAlign(TextAlign.End)
+            this.gradeBadge(gradeLabel(gradeWifiRssi(this.wifi.rssi)),
+              gradeWifiRssi(this.wifi.rssi))
+          }
+          .width('100%')
+          .padding({ top: 6, bottom: 6 })
           this.infoRow('协商上行速率', this.wifi.linkSpeed > 0 ? this.wifi.linkSpeed.toString() + ' Mbps' : '—')
           this.infoRow('协商下行速率', this.wifi.rxLinkSpeed > 0 ? this.wifi.rxLinkSpeed.toString() + ' Mbps' : '—')
           this.infoRow('AP 最大下行速率',
@@ -366,13 +511,59 @@ struct Index {
         .borderRadius(12)
         .margin({ bottom: 12 })
 
-        this.card('附近热点', '按信号强度排序，最多 8 个')
+        this.card('Wi-Fi 信道强度图', '按频段 · 同信道取最强 · 绿强 / 黄中 / 红弱')
+        Column() {
+          if (this.buildBars().length === 0) {
+            Text('暂无信道数据，请开启 Wi-Fi 与定位后重新扫描')
+              .fontSize(12)
+              .fontColor('#94A3B8')
+              .padding({ bottom: 8 })
+          } else {
+            ForEach(['2.4 GHz', '5 GHz', '6 GHz'], (band: string) => {
+              if (this.barsFor(band).length > 0) {
+                Text(band)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor('#0A59F7')
+                  .margin({ top: 6, bottom: 4 })
+                Scroll() {
+                  Row() {
+                    ForEach(this.barsFor(band), (bar: ChannelBarItem) => {
+                      this.channelBar(bar)
+                    }, (bar: ChannelBarItem) => bar.band + bar.channel.toString())
+                  }
+                  .width((this.barsFor(band).length * 28).toString() + 'vp')
+                  .alignItems(VerticalAlign.Bottom)
+                }
+                .width('100%')
+                .scrollable(ScrollDirection.Horizontal)
+                .scrollBar(BarState.Off)
+              }
+            }, (band: string) => band)
+          }
+          Divider().color('#E2E8F0').height(1).margin({ top: 8, bottom: 4 })
+          this.signalLegend()
+          Text('柱子高度对应 RSSI（-100 ~ -25 dBm，越高越强）；描边柱为当前连接信道。')
+            .fontSize(11)
+            .fontColor('#94A3B8')
+            .lineHeight(17)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 12 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+
+        this.card('附近热点', '按信号强度排序，最多 8 个 · 红黄绿三色分级')
         Column() {
           ForEach(this.wifi.apList, (ap: ApItem) => {
             Column() {
               Row() {
                 Text(ap.ssid).fontSize(13).fontColor('#182230').layoutWeight(1).maxLines(1)
-                Text(ap.rssi.toString() + ' dBm').fontSize(11).fontColor('#64748B')
+                Text(ap.rssi.toString() + ' dBm')
+                  .fontSize(11)
+                  .fontColor(gradeColor(gradeWifiRssi(ap.rssi)))
+                  .fontWeight(FontWeight.Medium)
               }
               .width('100%')
               Row() {

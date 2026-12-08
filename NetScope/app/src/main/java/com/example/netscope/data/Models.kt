@@ -73,6 +73,8 @@ data class WifiSnapshot(
     val isWifiActive: Boolean = false,
     val has6GHzAp: Boolean = false,
     val nearby: List<ApInfo> = emptyList(),
+    /** 全量扫描结果，用于信道强度图；nearby 仅展示最强的 8 个 */
+    val scanAll: List<ApInfo> = emptyList(),
     val error: String? = null,
 )
 

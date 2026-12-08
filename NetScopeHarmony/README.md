@@ -4,9 +4,9 @@
 
 ## 功能
 
-- **蜂窝网络**：读取默认数据卡槽的 PS/CS 制式、运营商、PLMN、注册状态、NSA/SA 状态、载波聚合、5G 能力、各制式信号格数与 dBm，以及每秒刷新的蜂窝实时上下行速率。
+- **蜂窝网络**：读取默认数据卡槽的 PS/CS 制式、运营商、PLMN、注册状态、NSA/SA 状态、载波聚合、5G 能力、各制式信号格数与 dBm（绿强 / 黄中 / 红弱三色分级），以及每秒刷新的蜂窝实时上下行速率。RSRP / RSRQ / SINR 提供手动输入即时三色评估。
 - **5G 频段推算**：输入 NR-ARFCN，按 3GPP TS 38.101 全球频率栅格换算下行频率并反推 NR 频段号（n1/n3/n28/n41/n78/n79 等）。
-- **WiFi 协议**：读取当前协商的 Wi-Fi 标准、AP 最高级别（Wi-Fi 6/6+/7）、频段/频率/信道带宽、协商速率、RSSI、IP/DNS，以及 Wi-Fi 特性位和附近热点。实时显示 WLAN 网卡速率。
+- **WiFi 协议**：读取当前协商的 Wi-Fi 标准、AP 最高级别（Wi-Fi 6/6+/7）、频段/频率/信道号/信道带宽、协商速率、RSSI、IP/DNS，以及 Wi-Fi 特性位、附近热点和 **Wi-Fi 信道强度图**（按频段分组、绿黄红三色强弱）。实时显示 WLAN 网卡速率。
 - **通信协议**：识别当前 5G SA / NSA / 4G LTE / 3G，并给出 5G NR、4G LTE、3G WCDMA·TD-SCDMA·CDMA2000 的要点和代际演进关系。
 
 ## 目录
@@ -18,7 +18,7 @@ NetScopeHarmony/
 │   ├── module.json5                权限与 Ability 配置
 │   ├── ets/entryability/           Ability 入口
 │   ├── ets/model/                  数据模型
-│   ├── ets/data/                   网络采集与频段表
+│   ├── ets/data/                   网络采集、频段表、三色分级与信道图
 │   ├── ets/pages/Index.ets         三个功能页
 │   └── resources/                  字符串、颜色、图标、页面路由
 ├── build-profile.json5             工程构建配置
@@ -38,9 +38,9 @@ hvigorw --mode module -p module=entry@default assembleHap --no-daemon
 
 产物路径：`entry/build/default/outputs/default/entry-default-unsigned.hap`
 
-根目录已复制一份：`NetScope-v1.0-harmony-unsigned.hap`（约 152 KB，SHA-256 `a5761ba50a0ba7482e7461d416ec17e13852af51f2c0a988e1d5eed43221eb7d`）。
+根目录已复制一份：`NetScope-v1.1.0-harmony-unsigned.hap`（约 199 KB，SHA-256 `5cf954aa1299910f2dda2ad60f12b90843053f697bd8b090d355ec907952f7aa`）。
 
-unsigned HAP 可通过 `hdc install` 安装到模拟器；真机分发需要签名。已在 DevEco Studio 中通过 **File → Project Structure → Signing Configs → Automatically generate signature** 完成调试签名，工程根目录提供已签名包：`NetScope-v1.0-harmony-signed.hap`（193 KB，SHA-256 `c2985eb33636d43395d88c2d17c47b4ebf2b87dfb59ced1e6fc684c3a54c1c4c`）。该调试签名绑定了本机 Mate70（UDID `52S0225530007641`），可直接在真机安装；换设备需要重新自动签名。
+unsigned HAP 可通过 `hdc install` 安装到模拟器；真机分发需要签名。已在 DevEco Studio 中通过 **File → Project Structure → Signing Configs → Automatically generate signature** 完成调试签名，工程根目录提供已签名包：`NetScope-v1.1.0-harmony-signed.hap`（239 KB，SHA-256 `e041adbcaa1e210df67f61285044ea7b594bb2a14936a9392e58458b8d295ed5`）。该调试签名绑定了本机 Mate70（UDID `52S0225530007641`），可直接在真机安装；换设备需要重新自动签名。
 
 已通过 `hdc install` 与 DevEco Run 安装到 Mate70 并成功启动，包名 `com.example.netscope.harmony`。
 
@@ -52,6 +52,22 @@ unsigned HAP 可通过 `hdc install` 安装到模拟器；真机分发需要签�
 - `ohos.permission.GET_WIFI_INFO`：读取 Wi-Fi 连接信息、特性位与扫描结果。
 
 两者均为 system_grant 级别，安装时授予，无需运行时弹窗。
+
+## 三色信号分级与 Wi‑Fi 信道强度图
+
+统一采用 **绿 = 强 / 黄 = 中 / 红 = 弱** 三色标注，阈值如下：
+
+| 指标 | 强（绿） | 中（黄） | 弱（红） |
+| --- | --- | --- | --- |
+| RSRP | ≥ -90 dBm | -90 ~ -105 dBm | < -105 dBm |
+| RSRQ | ≥ -10 dB | -10 ~ -17 dB | < -17 dB |
+| SINR | ≥ 13 dB | 0 ~ 13 dB | < 0 dB |
+| RSSI（蜂窝） | ≥ -65 dBm | -65 ~ -85 dBm | < -85 dBm |
+| RSSI（Wi‑Fi） | ≥ -60 dBm | -60 ~ -70 dBm | < -70 dBm |
+
+- 蜂窝页：各制式 dBm 显示数值 + 三色等级标记；RSRP / RSRQ / SINR 因公开 API 不提供原始值，提供手动输入即时分级。
+- Wi‑Fi 页：新增「Wi‑Fi 信道强度图」，按 2.4 / 5 / 6 GHz 分组，同一信道取扫描到的最强 AP，柱子高度映射 RSSI，颜色表示强弱，描边柱为当前连接信道；附近热点 RSSI 同步三色。
+- 分级逻辑集中在 `ets/data/SignalGrade.ets`，阈值为行业常用口径，仅供参考。
 
 ## 能力边界
 

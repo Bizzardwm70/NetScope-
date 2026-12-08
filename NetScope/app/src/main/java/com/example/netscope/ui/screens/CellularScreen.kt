@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,9 @@ import com.example.netscope.ui.components.InfoRow
 import com.example.netscope.ui.components.MetricTile
 import com.example.netscope.ui.components.NoteText
 import com.example.netscope.ui.components.SectionTitle
+import com.example.netscope.ui.components.SignalGrades
+import com.example.netscope.ui.components.SignalLegend
+import com.example.netscope.ui.components.SignalMetricRow
 import com.example.netscope.ui.components.ToneBadge
 import java.util.Locale
 
@@ -113,17 +117,24 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
         }
 
         item {
-            SectionTitle("信号质量")
+            SectionTitle(
+                text = "信号质量",
+                trailing = { ToneBadge("三色分级", tone = SignalGrades.StrongColor) },
+            )
             InfoCard {
                 InfoRow("信号等级", info.signal.level?.let { "$it / 4" } ?: "—")
-                InfoRow("参考 RSSI", dbm(info.signal.dbm))
-                InfoRow("NR SS-RSRP", dbm(info.signal.nrRsrp))
-                InfoRow("NR SS-RSRQ", dbValue(info.signal.nrRsrq))
-                InfoRow("NR SS-SINR", dbValue(info.signal.nrSinr))
-                InfoRow("LTE RSRP", dbm(info.signal.lteRsrp))
-                InfoRow("LTE RSRQ", dbValue(info.signal.lteRsrq))
-                InfoRow("LTE SINR", dbValue(info.signal.lteSinr))
-                InfoRow("LTE RSSI", dbm(info.signal.lteRssi))
+                SignalMetricRow("参考 RSSI", info.signal.dbm, "dBm") { SignalGrades.rssi(it) }
+                SignalMetricRow("NR SS-RSRP", info.signal.nrRsrp, "dBm") { SignalGrades.rsrp(it) }
+                SignalMetricRow("NR SS-RSRQ", info.signal.nrRsrq, "dB") { SignalGrades.rsrq(it) }
+                SignalMetricRow("NR SS-SINR", info.signal.nrSinr, "dB") { SignalGrades.sinr(it) }
+                SignalMetricRow("LTE RSRP", info.signal.lteRsrp, "dBm") { SignalGrades.rsrp(it) }
+                SignalMetricRow("LTE RSRQ", info.signal.lteRsrq, "dB") { SignalGrades.rsrq(it) }
+                SignalMetricRow("LTE SINR", info.signal.lteSinr, "dB") { SignalGrades.sinr(it) }
+                SignalMetricRow("LTE RSSI", info.signal.lteRssi, "dBm") { SignalGrades.rssi(it) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SignalLegend()
+                NoteText("分级阈值：RSRP ≥ -90 / < -105 dBm；RSRQ ≥ -10 / < -17 dB；" +
+                    "SINR ≥ 13 / < 0 dB；RSSI ≥ -65 / < -85 dBm。不同厂商口径略有差异。")
             }
         }
 
@@ -187,15 +198,19 @@ private fun CellCard(cell: CellDisplay) {
         if (cell.pci != null) InfoRow("物理小区 ID", cell.pci.toString())
         if (cell.cellId != null) InfoRow("小区 ID", cell.cellId!!)
         if (cell.plmn != null) InfoRow("PLMN", cell.plmn!!)
-        if (cell.rsrp != null) InfoRow("RSRP", dbm(cell.rsrp))
-        if (cell.rsrq != null) InfoRow("RSRQ", dbValue(cell.rsrq))
-        if (cell.sinr != null) InfoRow("SINR", dbValue(cell.sinr))
-        if (cell.rssi != null) InfoRow("RSSI", dbm(cell.rssi))
+        if (cell.rsrp != null) {
+            SignalMetricRow("RSRP", cell.rsrp, "dBm") { SignalGrades.rsrp(it) }
+        }
+        if (cell.rsrq != null) {
+            SignalMetricRow("RSRQ", cell.rsrq, "dB") { SignalGrades.rsrq(it) }
+        }
+        if (cell.sinr != null) {
+            SignalMetricRow("SINR", cell.sinr, "dB") { SignalGrades.sinr(it) }
+        }
+        if (cell.rssi != null) {
+            SignalMetricRow("RSSI", cell.rssi, "dBm") { SignalGrades.rssi(it) }
+        }
     }
 }
-
-private fun dbm(value: Int?): String = value?.let { "$it dBm" } ?: "—"
-
-private fun dbValue(value: Int?): String = value?.let { "$it dB" } ?: "—"
 
 private fun Float.f1(): String = String.format(Locale.getDefault(), "%.1f", this)
