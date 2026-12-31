@@ -1,12 +1,13 @@
 # NetScope 网络频谱仪
 
-> 已编译好的安装包：`NetScope-v1.1.0-debug.apk`（19 MB，versionName 1.1 / versionCode 2，Debug 签名，Android 8.0 / API 26 及以上）。直接传到手机安装即可，无需再编译。
+> 已编译好的安装包：`NetScope-v1.3.0-debug.apk`（约 19 MB，versionName 1.3 / versionCode 4，Debug 签名，Android 8.0 / API 26 及以上）。直接传到手机安装即可，无需再编译。
 
 一个用 Kotlin + Jetpack Compose (Material 3) 编写的 Android 应用，用于查看：
 
 1. **5G 网络频段与连接速率** — 当前 NR / LTE 小区、NR-ARFCN、反推频段号与频率范围、RSRP/RSRQ/SINR（绿强 / 黄中 / 红弱三色分级）、系统估计带宽与 1 秒窗口实时吞吐量。
 2. **手机支持的 Wi-Fi 协议** — 通过 `WifiManager.isWifiStandardSupported()` 检测 Wi-Fi 4/5/6/6E/7 芯片能力，并显示当前连接的协商速率、频段、信道、安全协议、附近热点与 **Wi-Fi 信道强度图**。
-3. **5G 到 3G 的通信协议** — 当前制式（SA/NSA/LTE/3G）识别，以及 5G NR、4G LTE/LTE-A、3G WCDMA/TD-SCDMA、CDMA2000 的协议要点和实测频段。
+3. **CONF 配置测速** — 导入 `.conf` 文件或粘贴 CONF 内容，也可在设置中配置测速时长、流量上限、方向与并发；默认无限制流量，可随时停止。显示实时上下行、近 30 秒趋势、IPv4/IPv6、Wi-Fi 名称与协商速率、USB 2.0 480 Mbps 等链路标注、蜂窝运营商/制式/频段。
+4. **5G 到 3G 的通信协议** — 当前制式（SA/NSA/LTE/3G）识别，以及 5G NR、4G LTE/LTE-A、3G WCDMA/TD-SCDMA、CDMA2000 的协议要点和实测频段。
 
 ## 一、编译方法
 
@@ -78,22 +79,27 @@ Android 公开 API 存在以下限制，不是代码缺陷：
 - **ARFCN 反推频段存在重叠**。例如 n77 与 n78 频率范围重叠，代码优先选择范围更窄的 n78；应以系统 `getBands()` 为准。
 - **Wi-Fi MAC 随机化**。Android 6+ 通常只能读到 `02:00:00:00:00:00`。
 - **部分国产 ROM 限制后台扫描热点**，列表为空时请手动刷新。
+- **华为 Mate 60 系列及以后的新机系统不再开放相关 API 接口**：当应用在纯血鸿蒙（HarmonyOS NEXT / 5+）上通过卓易通转译运行时，蜂窝页与测速页会提示该限制，并标注「运营商 5A」（如「中国联通 5A」）；下方说明「5A 是 5G 和 4G 智能优选网络」。相关底层参数（NR-ARFCN、RSRP/RSRQ/SINR、小区频段）不再显示。
 
 ## 六、目录结构
 
 ```
 NetScope/
 ├── app/src/main/java/com/example/netscope/
-│   ├── MainActivity.kt                  # 入口、权限申请、三个 Tab 导航
+│   ├── MainActivity.kt                  # 入口、权限申请、四个 Tab 导航
 │   ├── NetworkViewModel.kt              # 1 秒轮询与状态汇总
 │   ├── data/
 │   │   ├── Models.kt                    # 数据模型
+│   │   ├── DeviceProfile.kt             # 华为 Mate60+ / 纯血鸿蒙 / 卓易通与 5A 识别
 │   │   ├── BandTables.kt                # NR/LTE 频段表 + ARFCN 换算
-│   │   └── NetworkRepository.kt         # 系统 API 采集层
+│   │   ├── NetworkRepository.kt         # 系统 API 采集层、链路与 IP 识别
+│   │   ├── SpeedConfig.kt               # CONF 解析与生成
+│   │   └── SpeedTester.kt               # HTTP 流式测速引擎
 │   └── ui/
 │       ├── theme/                       # Material 3 主题
 │       ├── components/Common.kt         # 通用卡片/指标组件
 │       ├── components/SignalGrade.kt    # 三色分级、信号指标行、信道强度图
-│       └── screens/                     # 蜂窝 / WiFi / 协议 三个页面
+│       ├── components/SpeedTrendChart.kt # 30 秒速率趋势图
+│       └── screens/                     # 蜂窝 / WiFi / 测速 / 协议 四个页面
 └── app/src/main/AndroidManifest.xml
 ```

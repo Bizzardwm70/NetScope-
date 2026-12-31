@@ -33,7 +33,6 @@ import com.example.netscope.ui.components.ChannelStrengthChart
 import com.example.netscope.ui.components.InfoCard
 import com.example.netscope.ui.components.InfoRow
 import com.example.netscope.ui.components.MetricTile
-import com.example.netscope.ui.components.NoteText
 import com.example.netscope.ui.components.SectionTitle
 import com.example.netscope.ui.components.SignalGrades
 import com.example.netscope.ui.components.SignalLegend
@@ -121,7 +120,6 @@ fun WifiScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                NoteText("协商速率是 phy 层瞬时速率，不等于实际吞吐；实时速率由总流量减去移动数据流量估算。")
             }
         }
 
@@ -132,7 +130,6 @@ fun WifiScreen(
                 InfoRow("网关", wifi.gateway)
                 InfoRow("DNS", wifi.dns.joinToString(", ").ifBlank { "—" })
                 InfoRow("MAC 地址", wifi.mac)
-                NoteText("Android 6.0 起应用读取到的 MAC 通常为随机化地址 02:00:00:00:00:00。")
             }
         }
 
@@ -142,7 +139,6 @@ fun WifiScreen(
                 standards.forEach { standard ->
                     SupportRow(standard)
                 }
-                NoteText("协议支持情况通过 WifiManager.isWifiStandardSupported() 查询芯片能力，需要 Android 11 及以上。")
             }
         }
 
@@ -155,8 +151,6 @@ fun WifiScreen(
                 ChannelStrengthChart(aps = wifi.scanAll, currentChannel = wifi.channel)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SignalLegend()
-                NoteText("柱子高度对应 RSSI（-100 ~ -25 dBm，越高越强），颜色按强 / 中 / 弱三色分级；" +
-                    "描边柱为当前连接信道。同一信道存在多个 AP 时取其中最强值。")
             }
         }
 
@@ -206,7 +200,6 @@ fun WifiScreen(
                     )
                 }
             }
-            NoteText("扫描热点在 Android 10+ 需要定位权限；若列表为空，请确认已开启 Wi-Fi 与定位。")
         }
     }
 }

@@ -1,6 +1,11 @@
-import { CellularSnapshot, WifiSnapshot, SignalItem, ApItem, BandResult, Throughput } from '../model/Models';
-import { readCellular, readWifi } from '../data/NetworkService';
+import { CellularSnapshot, WifiSnapshot, SignalItem, ApItem, BandResult, Throughput, LinkInfo } from '../model/Models';
+import { readCellular, readWifi, readLinkInfo } from '../data/NetworkService';
 import { resolveNrArfcn, formatMhz } from '../data/BandTables';
+import { SpeedConfig, SpeedResult, TrendPoint, buildConf, parseConf } from '../data/SpeedConfig';
+import { HarmonySpeedTester } from '../data/SpeedTester';
+import { DeviceProfile, FIVE_A_NOTE, API_NOTICE } from '../data/DeviceProfile';
+import { fileIo, picker } from '@kit.CoreFileKit';
+import { util } from '@kit.ArkTS';
 import {
   gradeRsrp, gradeRsrq, gradeSinr, gradeRssi, gradeWifiRssi,
   gradeColor, gradeLabel, gradeBg, buildChannelItems, ChannelBarItem
@@ -17,7 +22,8 @@ interface ProtocolInfo {
 @Entry
 @Component
 struct Index {
-  @State private currentTab: number = 0;
+  @State private currentTab: number = 2;
+  @State private profile: DeviceProfile = DeviceProfile.detect();
   @State private cell: CellularSnapshot = new CellularSnapshot();
   @State private wifi: WifiSnapshot = new WifiSnapshot();
   @State private lastUpdate: string = '尚未刷新';
@@ -26,9 +32,21 @@ struct Index {
   @State private rsrpInput: string = '';
   @State private rsrqInput: string = '';
   @State private sinrInput: string = '';
+  @State private link: LinkInfo = new LinkInfo();
+  @State private speedConfig: SpeedConfig = new SpeedConfig();
+  @State private speedResult: SpeedResult = new SpeedResult();
+  @State private trend: TrendPoint[] = [];
+  @State private confText: string = buildConf(new SpeedConfig());
+  @State private confError: string = '';
+  @State private configTab: number = 0;
+  @State private customSeconds: string = '';
+  @State private customMb: string = '';
+  @State private showServer: boolean = false;
 
   private timerId: number = -1;
+  private trendTimerId: number = -1;
   private refreshing: boolean = false;
+  private tester: HarmonySpeedTester | null = null;
 
   private numberOrZero(text: string): number {
     const value: number = Number(text);
@@ -140,12 +158,20 @@ struct Index {
     this.timerId = setInterval(() => {
       this.refresh();
     }, 2000);
+    this.trendTimerId = setInterval(() => {
+      this.sampleTrend();
+    }, 1000);
   }
 
   aboutToDisappear() {
+    this.stopSpeedTest();
     if (this.timerId >= 0) {
       clearInterval(this.timerId);
       this.timerId = -1;
+    }
+    if (this.trendTimerId >= 0) {
+      clearInterval(this.trendTimerId);
+      this.trendTimerId = -1;
     }
   }
 
@@ -159,9 +185,85 @@ struct Index {
       this.cell = cell;
       const wifi = await readWifi();
       this.wifi = wifi;
+      this.link = await readLinkInfo(cell, wifi, this.profile);
       this.lastUpdate = new Date().toLocaleTimeString();
     } finally {
       this.refreshing = false;
+    }
+  }
+
+  private sampleTrend(): void {
+    if (this.tester !== null) {
+      return;
+    }
+    const isCell: boolean = this.link.transport === '蜂窝移动数据';
+    const down: number = isCell ? this.cell.throughput.downMbps : this.wifi.throughput.downMbps;
+    const up: number = isCell ? this.cell.throughput.upMbps : this.wifi.throughput.upMbps;
+    const next: TrendPoint[] = this.trend.concat([new TrendPoint(down, up)]);
+    this.trend = next.length > 30 ? next.slice(next.length - 30) : next;
+  }
+
+  private onSpeedSample(down: number, up: number): void {
+    const next: TrendPoint[] = this.trend.concat([new TrendPoint(down, up)]);
+    this.trend = next.length > 30 ? next.slice(next.length - 30) : next;
+  }
+
+  private applyConfig(config: SpeedConfig): void {
+    this.stopSpeedTest();
+    this.speedConfig = config;
+    this.confText = buildConf(config);
+    this.confError = config.errors.join('\n');
+  }
+
+  private applyConfText(text: string): void {
+    const parsed: SpeedConfig = parseConf(text);
+    if (parsed.errors.length === 0) {
+      this.applyConfig(parsed);
+      this.confError = '';
+    } else {
+      this.confError = parsed.errors.join('\n');
+    }
+  }
+
+  private startSpeedTest(): void {
+    this.stopSpeedTest();
+    this.trend = [];
+    const result: SpeedResult = new SpeedResult();
+    result.phase = 'download';
+    this.speedResult = result;
+    this.tester = new HarmonySpeedTester(
+      this.speedConfig,
+      (state: SpeedResult) => { this.speedResult = state; },
+      (down: number, up: number) => { this.onSpeedSample(down, up); }
+    );
+    this.tester.start();
+  }
+
+  private stopSpeedTest(): void {
+    if (this.tester !== null) {
+      this.tester.stop();
+      this.tester = null;
+    }
+  }
+
+  private async importConfFile(): Promise<void> {
+    try {
+      const documentPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker();
+      const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+      options.fileSuffixFilters = ['.conf', '.txt'];
+      const uris: Array<string> = await documentPicker.select(options);
+      if (uris.length > 0) {
+        const file: fileIo.File = fileIo.openSync(uris[0], fileIo.OpenMode.READ_ONLY);
+        const buffer: ArrayBuffer = new ArrayBuffer(65536);
+        const length: number = fileIo.readSync(file.fd, buffer);
+        fileIo.closeSync(file.fd);
+        const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
+        const text: string = decoder.decodeToString(new Uint8Array(buffer, 0, length));
+        this.confText = text;
+        this.applyConfText(text);
+      }
+    } catch (error) {
+      this.confError = '读取 CONF 文件失败';
     }
   }
 
@@ -205,12 +307,6 @@ struct Index {
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
             .fontColor('#182230')
-          if (subtitle.length > 0) {
-            Text(subtitle)
-              .fontSize(11)
-              .fontColor('#94A3B8')
-              .margin({ top: 2 })
-          }
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -257,6 +353,47 @@ struct Index {
   cellularView() {
     Scroll() {
       Column() {
+        if (this.profile.show5A) {
+          Column() {
+            Text(this.profile.fiveALabel(this.cell.operator))
+              .fontSize(24)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#0A59F7')
+            Text(FIVE_A_NOTE)
+              .fontSize(12)
+              .fontColor('#64748B')
+              .margin({ top: 3 })
+          }
+          .width('100%')
+          .padding({ left: 14, right: 14, top: 12, bottom: 10 })
+          .backgroundColor('#FFFFFF')
+          .borderRadius(12)
+          .margin({ bottom: 12 })
+        }
+        if (this.profile.apiRestricted) {
+          Column() {
+            Text('系统 API 限制')
+              .fontSize(14)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#0A59F7')
+            Text(API_NOTICE)
+              .fontSize(11)
+              .fontColor('#64748B')
+              .lineHeight(17)
+              .margin({ top: 4 })
+            if (this.profile.isHarmonyNext) {
+              Text('当前运行于纯血鸿蒙原生环境')
+                .fontSize(10)
+                .fontColor('#94A3B8')
+                .margin({ top: 3 })
+            }
+          }
+          .width('100%')
+          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+          .backgroundColor('#FFFFFF')
+          .borderRadius(12)
+          .margin({ bottom: 12 })
+        }
         this.card('当前蜂窝网络', '数据卡槽 ' + this.cell.slot.toString() + ' · 每秒刷新')
         Column() {
           this.infoRow('数据制式 PS', this.cell.psTech)
@@ -300,10 +437,6 @@ struct Index {
           }
           Divider().color('#E2E8F0').height(1).margin({ top: 6, bottom: 4 })
           this.signalLegend()
-          Text('分级阈值：RSSI ≥ -65 强，-65 ~ -85 中，< -85 弱（dBm）。鸿蒙公开 API 仅提供信号等级与 dBm，不提供 RSRQ / SINR 原始值。')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
         }
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 10 })
@@ -311,14 +444,8 @@ struct Index {
         .borderRadius(12)
         .margin({ bottom: 12 })
 
-        this.card('信号参数手动评估', 'RSRP / RSRQ / SINR · 输入测量值即时三色分级')
+        this.card('信号参数手动评估', '')
         Column() {
-          Text('公开 API 不提供这些原始测量值。可从工程模式或网络信息中读取后在此评估。')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
-            .margin({ bottom: 8 })
-
           Row() {
             Text('RSRP').fontSize(13).fontColor('#64748B').width(52)
             TextInput({ placeholder: '如 -95', text: this.rsrpInput })
@@ -363,11 +490,6 @@ struct Index {
           }
           .width('100%')
 
-          Divider().color('#E2E8F0').height(1).margin({ top: 10, bottom: 6 })
-          Text('RSRP：≥ -90 / < -105 dBm　RSRQ：≥ -10 / < -17 dB　SINR：≥ 13 / < 0 dB')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
         }
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 12 })
@@ -375,14 +497,8 @@ struct Index {
         .borderRadius(12)
         .margin({ bottom: 12 })
 
-        this.card('5G 频段推算', 'NR-ARFCN → 频段 / 频率，依据 3GPP TS 38.101')
+        this.card('5G 频段推算', '')
         Column() {
-          Text('鸿蒙公开 API 不提供当前 NR-ARFCN 或小区频段。可从工程模式/网络信息中读取 ARFCN 后在此推算。')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
-            .margin({ bottom: 10 })
-
           Row() {
             TextInput({ placeholder: '输入 NR-ARFCN，如 627840', text: this.arfcnInput })
               .fontSize(13)
@@ -486,11 +602,6 @@ struct Index {
           if (this.wifi.features.length === 0) {
             Text('未读取到特性信息').fontSize(12).fontColor('#94A3B8')
           }
-          Text('说明：系统未提供“手机支持 Wi-Fi 6/7”的直接列表，这里依据特性位与已连接 AP 的协商结果综合判断。')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
-            .margin({ top: 6 })
         }
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 12 })
@@ -543,10 +654,6 @@ struct Index {
           }
           Divider().color('#E2E8F0').height(1).margin({ top: 8, bottom: 4 })
           this.signalLegend()
-          Text('柱子高度对应 RSSI（-100 ~ -25 dBm，越高越强）；描边柱为当前连接信道。')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .lineHeight(17)
         }
         .width('100%')
         .padding({ left: 14, right: 14, bottom: 12 })
@@ -670,6 +777,473 @@ struct Index {
     .scrollBar(BarState.Auto)
   }
 
+  @Builder
+  chipButton(label: string, selected: boolean, onTap: () => void) {
+    Button(label)
+      .fontSize(12)
+      .height(30)
+      .padding({ left: 10, right: 10 })
+      .backgroundColor(selected ? '#EFF6FF' : '#F1F5F9')
+      .fontColor(selected ? '#2563EB' : '#64748B')
+      .border(selected ? { width: 1, color: '#2563EB' } : { width: 0, color: '#F1F5F9' })
+      .borderRadius(8)
+      .onClick(onTap)
+  }
+
+  @Builder
+  trendBars(points: TrendPoint[]) {
+    Column() {
+      Row() {
+        Text('近 30 秒趋势')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor('#182230')
+        Blank()
+        Text('下行').fontSize(10).fontColor('#2563EB').margin({ right: 10 })
+        Text('上行').fontSize(10).fontColor('#0D9488')
+      }
+      .width('100%')
+      .margin({ bottom: 8 })
+
+      Row() {
+        ForEach(points, (point: TrendPoint, index: number) => {
+          Column() {
+            Column()
+              .width(5)
+              .height((Math.max(point.downMbps / this.trendPeak(), 0.02) * 70).toString() + 'vp')
+              .backgroundColor('#2563EB')
+              .borderRadius({ topLeft: 2, topRight: 2 })
+            Column()
+              .width(5)
+              .height((Math.max(point.upMbps / this.trendPeak(), 0.02) * 70).toString() + 'vp')
+              .backgroundColor('#0D9488')
+              .borderRadius({ topLeft: 2, topRight: 2 })
+              .margin({ top: 2 })
+          }
+          .margin({ right: 3 })
+          .justifyContent(FlexAlign.End)
+        }, (point: TrendPoint, index: number) => index.toString())
+      }
+      .width('100%')
+      .height(78)
+      .alignItems(VerticalAlign.Bottom)
+      .justifyContent(FlexAlign.End)
+
+      Row() {
+        Text('-30s').fontSize(10).fontColor('#94A3B8')
+        Blank()
+        Text('峰值 ' + this.trendPeak().toFixed(1) + ' Mbps').fontSize(10).fontColor('#94A3B8')
+        Blank()
+        Text('现在').fontSize(10).fontColor('#94A3B8')
+      }
+      .width('100%')
+      .margin({ top: 4 })
+    }
+    .width('100%')
+  }
+
+  private trendPeak(): number {
+    let peak: number = 10;
+    for (const point of this.trend) {
+      if (point.downMbps > peak) {
+        peak = point.downMbps;
+      }
+      if (point.upMbps > peak) {
+        peak = point.upMbps;
+      }
+    }
+    return peak * 1.15;
+  }
+
+  @Builder
+  speedView() {
+    Scroll() {
+      Column() {
+        this.card('网络测速', '')
+        Column() {
+          Row() {
+            Text(this.link.transport)
+              .fontSize(11)
+              .fontColor('#2563EB')
+              .backgroundColor('#EFF6FF')
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(6)
+            Blank()
+            this.gradeBadge(this.phaseText(), this.phaseTone())
+          }
+          .width('100%')
+
+          Row() {
+            Column() {
+              Text(this.liveDown().toFixed(1))
+                .fontSize(28)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#2563EB')
+              Text('下行 Mbps').fontSize(11).fontColor('#94A3B8')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+            Column() {
+              Text(this.liveUp().toFixed(1))
+                .fontSize(28)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#0D9488')
+              Text('上行 Mbps').fontSize(11).fontColor('#94A3B8')
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Center)
+          }
+          .width('100%')
+          .margin({ top: 10, bottom: 6 })
+
+          this.infoRow('本次流量', ((this.speedResult.downBytes + this.speedResult.upBytes) / 1000000).toFixed(1) + ' MB')
+          this.infoRow('已用时长', this.speedResult.elapsedSec.toFixed(1) + ' s')
+          this.infoRow('测速上限', this.limitText())
+          if (this.speedResult.error.length > 0) {
+            Text(this.speedResult.error).fontSize(11).fontColor('#EF4444').margin({ top: 4 })
+          }
+          Button(this.running() ? '停止测速' : '开始测速')
+            .width('100%')
+            .height(40)
+            .fontSize(14)
+            .fontWeight(FontWeight.Medium)
+            .backgroundColor(this.running() ? '#EF4444' : '#2563EB')
+            .borderRadius(10)
+            .margin({ top: 8 })
+            .onClick(() => {
+              if (this.running()) {
+                this.stopSpeedTest();
+              } else {
+                this.startSpeedTest();
+              }
+            })
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 12 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+
+        this.card('速率趋势', '')
+        Column() {
+          this.trendBars(this.trend)
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 12 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+
+        this.card('网络环境', '')
+        Column() {
+          this.infoRow('连接方式', this.link.transport)
+          this.infoRow('链路标注', this.link.detail)
+          this.infoRow('IPv4', this.link.ipv4)
+          this.infoRow('IPv6', this.link.ipv6)
+          if (this.link.transport === 'Wi-Fi') {
+            this.infoRow('Wi-Fi 名称', this.wifi.ssid)
+            this.infoRow('协商速率',
+              this.wifi.rxLinkSpeed > 0 ? this.wifi.rxLinkSpeed.toString() + ' Mbps' :
+                (this.wifi.linkSpeed > 0 ? this.wifi.linkSpeed.toString() + ' Mbps' : '—'))
+            this.infoRow('协议 / 信道',
+              this.wifi.standard + (this.wifi.channel > 0 ? ' · CH ' + this.wifi.channel.toString() : ''))
+            Row() {
+              Text('信号强度').fontSize(13).fontColor('#64748B').width('38%')
+              Text(this.wifi.rssi !== 0 ? this.wifi.rssi.toString() + ' dBm' : '—')
+                .fontSize(13)
+                .fontColor(gradeColor(gradeWifiRssi(this.wifi.rssi)))
+                .fontWeight(FontWeight.Medium)
+                .layoutWeight(1)
+                .textAlign(TextAlign.End)
+              this.gradeBadge(gradeLabel(gradeWifiRssi(this.wifi.rssi)), gradeWifiRssi(this.wifi.rssi))
+            }
+            .width('100%')
+            .padding({ top: 6, bottom: 6 })
+          }
+          if (this.link.transport === '蜂窝移动数据') {
+            this.infoRow('运营商',
+              this.profile.show5A ? this.profile.fiveALabel(this.cell.operator) : this.cell.operator)
+            if (this.profile.show5A) {
+              Text(FIVE_A_NOTE)
+                .fontSize(10)
+                .fontColor('#94A3B8')
+                .margin({ top: 2 })
+              Text(API_NOTICE)
+                .fontSize(10)
+                .fontColor('#94A3B8')
+                .lineHeight(15)
+                .margin({ top: 4 })
+            } else if (this.profile.apiRestricted) {
+              Text(API_NOTICE)
+                .fontSize(10)
+                .fontColor('#94A3B8')
+                .lineHeight(15)
+                .margin({ top: 4 })
+            } else {
+              this.infoRow('网络制式', this.cell.rat)
+              this.infoRow('网络频段', '公开 API 未开放')
+              this.infoRow('NSA / SA', this.cell.nsaState)
+            }
+          }
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 10 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+
+        this.card('测速设置', '')
+        Column() {
+          Row() {
+            this.chipButton('参数', this.configTab === 0, () => { this.configTab = 0; })
+            this.chipButton('CONF', this.configTab === 1, () => { this.configTab = 1; })
+          }
+          .width('100%')
+          .margin({ bottom: 10 })
+
+          if (this.configTab === 0) {
+            Text('测速时长').fontSize(12).fontColor('#64748B').margin({ bottom: 5 })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              this.chipButton('不限', this.speedConfig.durationSec === 0, () => {
+                this.applyConfig(this.withDuration(0));
+              })
+              this.chipButton('10s', this.speedConfig.durationSec === 10, () => {
+                this.applyConfig(this.withDuration(10));
+              })
+              this.chipButton('30s', this.speedConfig.durationSec === 30, () => {
+                this.applyConfig(this.withDuration(30));
+              })
+              this.chipButton('60s', this.speedConfig.durationSec === 60, () => {
+                this.applyConfig(this.withDuration(60));
+              })
+              this.chipButton('自定义', ![0, 10, 30, 60].includes(this.speedConfig.durationSec), () => {
+                const sec: number = Number(this.customSeconds);
+                this.applyConfig(this.withDuration(isFinite(sec) && sec > 0 ? Math.floor(sec) : 15));
+              })
+            }
+            if (![0, 10, 30, 60].includes(this.speedConfig.durationSec)) {
+              TextInput({ placeholder: '自定义秒数', text: this.customSeconds })
+                .height(36)
+                .backgroundColor('#F8FAFC')
+                .margin({ top: 6 })
+                .onChange((value: string) => { this.customSeconds = value; })
+            }
+
+            Text('流量上限').fontSize(12).fontColor('#64748B').margin({ top: 10, bottom: 5 })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              this.chipButton('不限', this.speedConfig.limitMb === 0, () => {
+                this.applyConfig(this.withLimit(0));
+              })
+              this.chipButton('50MB', this.speedConfig.limitMb === 50, () => {
+                this.applyConfig(this.withLimit(50));
+              })
+              this.chipButton('100MB', this.speedConfig.limitMb === 100, () => {
+                this.applyConfig(this.withLimit(100));
+              })
+              this.chipButton('500MB', this.speedConfig.limitMb === 500, () => {
+                this.applyConfig(this.withLimit(500));
+              })
+              this.chipButton('自定义', ![0, 50, 100, 500].includes(this.speedConfig.limitMb), () => {
+                const mb: number = Number(this.customMb);
+                this.applyConfig(this.withLimit(isFinite(mb) && mb > 0 ? Math.floor(mb) : 200));
+              })
+            }
+            if (![0, 50, 100, 500].includes(this.speedConfig.limitMb)) {
+              TextInput({ placeholder: '自定义 MB', text: this.customMb })
+                .height(36)
+                .backgroundColor('#F8FAFC')
+                .margin({ top: 6 })
+                .onChange((value: string) => { this.customMb = value; })
+            }
+
+            Text('测速方向 / 并发').fontSize(12).fontColor('#64748B').margin({ top: 10, bottom: 5 })
+            Flex({ wrap: FlexWrap.Wrap }) {
+              this.chipButton('双向', this.speedConfig.mode === 'both', () => {
+                this.applyConfig(this.withMode('both'));
+              })
+              this.chipButton('下载', this.speedConfig.mode === 'download', () => {
+                this.applyConfig(this.withMode('download'));
+              })
+              this.chipButton('上传', this.speedConfig.mode === 'upload', () => {
+                this.applyConfig(this.withMode('upload'));
+              })
+              this.chipButton('1 连接', this.speedConfig.connections === 1, () => {
+                this.applyConfig(this.withConnections(1));
+              })
+              this.chipButton('2 连接', this.speedConfig.connections === 2, () => {
+                this.applyConfig(this.withConnections(2));
+              })
+            }
+
+            Text('自定义测速地址').fontSize(12).fontColor('#2563EB')
+              .margin({ top: 10 })
+              .onClick(() => { this.showServer = !this.showServer; })
+            if (this.showServer) {
+              TextInput({ placeholder: '下载地址', text: this.speedConfig.downloadUrl })
+                .height(36)
+                .backgroundColor('#F8FAFC')
+                .margin({ top: 6 })
+                .onChange((value: string) => {
+                  this.speedConfig.downloadUrl = value;
+                })
+              TextInput({ placeholder: '上传地址', text: this.speedConfig.uploadUrl })
+                .height(36)
+                .backgroundColor('#F8FAFC')
+                .margin({ top: 6 })
+                .onChange((value: string) => {
+                  this.speedConfig.uploadUrl = value;
+                })
+            }
+          } else {
+            TextArea({ text: this.confText, placeholder: '粘贴 CONF 内容' })
+              .width('100%')
+              .height(170)
+              .fontSize(12)
+              .fontFamily('monospace')
+              .backgroundColor('#F8FAFC')
+              .borderRadius(8)
+              .onChange((value: string) => { this.confText = value; })
+            if (this.confError.length > 0) {
+              Text(this.confError).fontSize(11).fontColor('#EF4444').margin({ top: 6 })
+            }
+            Row() {
+              Button('导入 .conf')
+                .fontSize(12)
+                .height(36)
+                .layoutWeight(1)
+                .backgroundColor('#F1F5F9')
+                .fontColor('#182230')
+                .onClick(() => { void this.importConfFile(); })
+              Button('应用 CONF')
+                .fontSize(12)
+                .height(36)
+                .layoutWeight(1)
+                .backgroundColor('#2563EB')
+                .margin({ left: 8 })
+                .onClick(() => { this.applyConfText(this.confText); })
+            }
+            .width('100%')
+            .margin({ top: 8 })
+            Text('恢复默认配置')
+              .fontSize(12)
+              .fontColor('#2563EB')
+              .margin({ top: 10 })
+              .onClick(() => { this.applyConfig(new SpeedConfig()); })
+          }
+        }
+        .width('100%')
+        .padding({ left: 14, right: 14, bottom: 12 })
+        .backgroundColor('#FFFFFF')
+        .borderRadius(12)
+        .margin({ bottom: 12 })
+      }
+      .width('100%')
+      .padding({ left: 14, right: 14, top: 14, bottom: 24 })
+    }
+    .width('100%')
+    .height('100%')
+    .scrollBar(BarState.Auto)
+  }
+
+  private running(): boolean {
+    return this.speedResult.phase === 'download' || this.speedResult.phase === 'upload';
+  }
+
+  private liveDown(): number {
+    return this.running() ? this.speedResult.downMbps : (this.trend.length > 0 ? this.trend[this.trend.length - 1].downMbps : 0);
+  }
+
+  private liveUp(): number {
+    return this.running() ? this.speedResult.upMbps : (this.trend.length > 0 ? this.trend[this.trend.length - 1].upMbps : 0);
+  }
+
+  private phaseText(): string {
+    if (this.speedResult.phase === 'download') {
+      return '下载测速中';
+    }
+    if (this.speedResult.phase === 'upload') {
+      return '上传测速中';
+    }
+    if (this.speedResult.phase === 'finished') {
+      return '已完成';
+    }
+    if (this.speedResult.phase === 'stopped') {
+      return '已停止';
+    }
+    if (this.speedResult.phase === 'error') {
+      return '失败';
+    }
+    return this.speedConfig.unlimited ? '无限制流量' : '已设置上限';
+  }
+
+  private phaseTone(): string {
+    if (this.speedResult.phase === 'error') {
+      return 'weak';
+    }
+    if (this.running()) {
+      return 'strong';
+    }
+    return 'medium';
+  }
+
+  private limitText(): string {
+    let text: string = '';
+    if (this.speedConfig.durationSec > 0) {
+      text += this.speedConfig.durationSec.toString() + ' 秒';
+    }
+    if (this.speedConfig.limitMb > 0) {
+      if (text.length > 0) {
+        text += ' · ';
+      }
+      text += this.speedConfig.limitMb.toString() + ' MB';
+    }
+    return text.length > 0 ? text : '无限制';
+  }
+
+  private withDuration(seconds: number): SpeedConfig {
+    const next: SpeedConfig = new SpeedConfig();
+    next.durationSec = seconds;
+    next.limitMb = this.speedConfig.limitMb;
+    next.mode = this.speedConfig.mode;
+    next.connections = this.speedConfig.connections;
+    next.downloadUrl = this.speedConfig.downloadUrl;
+    next.uploadUrl = this.speedConfig.uploadUrl;
+    return next;
+  }
+
+  private withLimit(mb: number): SpeedConfig {
+    const next: SpeedConfig = new SpeedConfig();
+    next.durationSec = this.speedConfig.durationSec;
+    next.limitMb = mb;
+    next.mode = this.speedConfig.mode;
+    next.connections = this.speedConfig.connections;
+    next.downloadUrl = this.speedConfig.downloadUrl;
+    next.uploadUrl = this.speedConfig.uploadUrl;
+    return next;
+  }
+
+  private withMode(mode: string): SpeedConfig {
+    const next: SpeedConfig = new SpeedConfig();
+    next.durationSec = this.speedConfig.durationSec;
+    next.limitMb = this.speedConfig.limitMb;
+    next.mode = mode;
+    next.connections = this.speedConfig.connections;
+    next.downloadUrl = this.speedConfig.downloadUrl;
+    next.uploadUrl = this.speedConfig.uploadUrl;
+    return next;
+  }
+
+  private withConnections(count: number): SpeedConfig {
+    const next: SpeedConfig = new SpeedConfig();
+    next.durationSec = this.speedConfig.durationSec;
+    next.limitMb = this.speedConfig.limitMb;
+    next.mode = this.speedConfig.mode;
+    next.connections = count;
+    next.downloadUrl = this.speedConfig.downloadUrl;
+    next.uploadUrl = this.speedConfig.uploadUrl;
+    return next;
+  }
+
   build() {
     Column() {
       Row() {
@@ -678,10 +1252,6 @@ struct Index {
             .fontSize(22)
             .fontWeight(FontWeight.Bold)
             .fontColor('#182230')
-          Text('纯血鸿蒙 · ArkTS 网络频谱仪')
-            .fontSize(11)
-            .fontColor('#94A3B8')
-            .margin({ top: 2 })
         }
         .alignItems(HorizontalAlign.Start)
         .layoutWeight(1)
@@ -699,12 +1269,6 @@ struct Index {
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 8 })
 
-      Text('最近更新：' + this.lastUpdate)
-        .fontSize(10)
-        .fontColor('#94A3B8')
-        .width('100%')
-        .padding({ left: 16, bottom: 6 })
-
       Tabs({ barPosition: BarPosition.Start, index: this.currentTab }) {
         TabContent() {
           this.cellularView()
@@ -715,6 +1279,11 @@ struct Index {
           this.wifiView()
         }
         .tabBar('WiFi 协议')
+
+        TabContent() {
+          this.speedView()
+        }
+        .tabBar('测速')
 
         TabContent() {
           this.protocolsView()

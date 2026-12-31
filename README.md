@@ -22,7 +22,7 @@
 | [`NetScopeHarmony/`](NetScopeHarmony/) | HarmonyOS NEXT | ArkTS + DevEco Stage 模型                    | `com.example.netscope.harmony` |
 | [`NetScopeiOS/`](NetScopeiOS/)         | iOS 16.0+      | Swift 5 + SwiftUI                          | `com.example.netscope.ios`     |
 
-三个应用都只读取系统公开的网络状态接口，**不联网、不上传任何数据**。
+网络状态读取仅使用系统公开接口；**测速功能会向 CONF 中配置的测速服务器发送真实 HTTP 流量**，默认使用 Cloudflare 公开测速端点，可在 CONF / 设置中更换。
 
 ---
 
@@ -38,8 +38,15 @@
 | Wi‑Fi 协议能力           | `isWifiStandardSupported()` 检测 Wi‑Fi 4/5/6/6E/7 | 当前协商标准 + AP 最高类别 + `isFeatureSupported` 特性位 | ❌ 系统不开放                         |
 | Wi‑Fi 链路信息           | 频段、信道、协商速率、安全协议、IP/DNS、附近热点 + 信道强度图              | 频段、频率、信道号、协商速率、RSSI、IP/DNS、附近热点 + 信道强度图      | SSID / BSSID / IP / 掩码 + 手动信道强度图 |
 | 5G → 3G 协议科普         | 5G NR / 4G LTE / 3G WCDMA·TD‑SCDMA·CDMA2000     | 同左，含代际演进关系                                  | 同左，含三平台能力对比                       |
+| CONF 配置测速            | 导入 `.conf` / 粘贴文本 / 参数设置                  | 导入 `.conf` / 粘贴文本 / 参数设置                      | 导入 `.conf` / 粘贴文本 / 参数设置           |
+| 实时速率 + 30 秒趋势       | 真实 HTTP 流测速，1 秒窗口采样                     | `requestInStream` 流式下载 + 分块上传                  | `URLSession` 流式下载 + 分块上传             |
+| 测速环境标注              | IPv4/IPv6、Wi-Fi 名称与协商速率、USB 2.0 480 Mbps、运营商/制式/频段 | IPv4/IPv6、Wi-Fi 名称与协商速率、以太网/USB 标注、运营商/制式 | IPv4/IPv6、Wi-Fi 名称、蜂窝运营商/制式、以太网/USB 标注 |
 
-三个页面：**蜂窝网络**、**Wi‑Fi 协议**、**通信协议**。iOS 版受系统沙盒限制，不可用的字段在界面中明确标注，不使用私有 API。
+四个页面：**蜂窝网络**、**Wi‑Fi 协议**、**测速**、**通信协议**。iOS 版受系统沙盒限制，不可用的字段在界面中明确标注，不使用私有 API。
+
+### 华为 Mate 60 系列及以后机型的 5A 标注
+
+华为 Mate 60 系列及以后的新机系统不再向第三方应用开放 NR-ARFCN、RSRP / RSRQ / SINR、小区频段等底层 API 接口。当检测到这类机型运行在**纯血鸿蒙（HarmonyOS NEXT / 5+）**上——无论是通过**卓易通转译运行的 Android 版**，还是**纯血鸿蒙原生版**——界面会直接标注「**运营商 5A**」（如「中国联通 5A」），并在下方说明：**5A 是 5G 和 4G 智能优选网络**，同时给出系统 API 限制提示。非该范围的机型仍按实际检测到的制式与测量值显示。
 
 ### 三色信号分级与 Wi‑Fi 信道强度图
 
@@ -58,6 +65,36 @@
 - **iOS**：系统不提供原始信号值与热点扫描，蜂窝页与 Wi‑Fi 页分别提供手动输入的三色分级与信道强度图。
 
 阈值为行业常用口径，不同厂商实现略有差异，仅供参考。
+
+### CONF 测速配置
+
+测速页支持 **导入 `.conf` 文件**、**粘贴 CONF 文本** 或直接在「参数」中设置时长 / 流量上限 / 方向 / 并发 / 服务器地址。`seconds=0`、`limit_mb=0` 表示无限制流量，测速会持续进行直到手动停止；也可设置任一上限，先到先停。
+
+```conf
+# NetScope 测速配置
+seconds=0
+limit_mb=0
+mode=both
+connections=1
+download_url=https://speed.cloudflare.com/__down?bytes=100000000
+upload_url=https://speed.cloudflare.com/__up
+```
+
+兼容键名：`duration` / `time`、`data_limit_mb` / `max_mb`、`unlimited=true`、`server`、`threads`。测速同时显示实时上下行、近 30 秒趋势、IPv4 / IPv6 地址，以及连接路径标注：Wi‑Fi 显示名称与协商速率；蜂窝显示运营商、网络制式与频段（Android）；有线 / USB 网络共享标注总线规格（如 USB 2.0 · 480 Mbps）。
+
+### 测速资源 CONF 配置包
+
+[`NetScope-confs/`](NetScope-confs/) 提供开箱即用的主流网站测速配置，打包下载见 `NetScope-confs-v1.0.0.zip`：
+
+- **阿里**：阿里云镜像站 Ubuntu 索引包、钉钉 Windows 安装包 8.2.0
+- **百度**：百度网盘 Windows 安装包 8.10.3.102
+- **腾讯**：微信 Windows 安装包、腾讯云镜像站 Ubuntu 索引包
+- **米哈游**：原神官方安装器、崩坏：星穹铁道 4.4.0 游戏包、绝区零 3.3.0 预下载游戏包
+- **字节跳动**：抖音 Windows 客户端 8.8.1 x64
+- **网易**：网易云音乐 Windows 安装包
+- **通用**：Cloudflare 100 MB 下行基线与公开上行端点
+
+每个站点配置默认 `mode=download`、`seconds=30`、`connections=1`，直接读取该站点 CDN 的真实资源测下行。站点静态资源 CDN 不开放匿名上传，上行统一使用 `upload/cloudflare-upload.conf`（`mode=upload`，向 Cloudflare `__up` 分块 POST）；每个下载配置里也写有同一个 `upload_url`，把 `mode=download` 改成 `mode=upload` 即可直接测上行。当前 v1.3.0 的 `mode=both` 会让下载阶段占满全部时长 / 流量额度、上行拿不到时间片，因此配置包拆成下行、上行两份独立配置。完整说明、校验结果与维护方法见 [`NetScope-confs/README.md`](NetScope-confs/README.md)。
 
 ---
 
@@ -78,7 +115,7 @@ gradle wrapper --gradle-version 8.7   # 首次构建需先生成二进制 wrappe
 
 产物：`NetScope/app/build/outputs/apk/debug/app-debug.apk`
 
-本项目已编译出 `NetScope-v1.1.0-debug.apk`（19 MB，versionName 1.1 / versionCode 2，Debug 签名，minSdk 26 / targetSdk 35）；安装包不随源码提交，可从 GitHub Releases 下载，或按上述命令自行构建。真机需开启 USB 调试。
+本项目已编译出 `NetScope-v1.3.0-debug.apk`（约 19 MB，versionName 1.3 / versionCode 4，Debug 签名，minSdk 26 / targetSdk 35）；安装包不随源码提交，可从 GitHub Releases 下载，或按上述命令自行构建。真机需开启 USB 调试。
 
 ### HarmonyOS NEXT 版
 
@@ -96,7 +133,7 @@ hvigorw --mode module -p module=entry@default assembleHap --no-daemon
 
 > File → Project Structure → Project → Signing Configs → 勾选 **Automatically generate signature**（HarmonyOS 工程同时勾选 **Support HarmonyOS**）
 
-已通过 DevEco 自动调试签名生成 `NetScope-v1.1.0-harmony-signed.hap`（239 KB），并在工程所有者的 Mate70 上成功安装启动。安装包不随源码提交；**调试签名绑定特定设备 UDID，换设备需重新自动签名**。
+已通过 DevEco 自动调试签名生成 `NetScope-v1.3.0-harmony-signed.hap`（约 380 KB），并在工程所有者的 Mate70 上验证过调试签名安装。安装包不随源码提交；**调试签名绑定特定设备 UDID，换设备需重新自动签名**。
 
 ### iOS 版
 
@@ -126,8 +163,10 @@ iOS 应用只能在 macOS + Xcode 上编译签名；本工程在 Windows 工作�
 | Android   | `READ_PHONE_STATE`                                | 运营商、网络类型、信号强度                       |
 | Android   | `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` | 系统要求：读取 `CellInfo` 必须持有定位权限，应用不上传位置 |
 | Android   | `ACCESS_WIFI_STATE` / `CHANGE_WIFI_STATE`         | Wi‑Fi 连接信息与热点扫描                     |
-| Android   | `ACCESS_NETWORK_STATE`                            | 当前网络与链路带宽                           |
-| HarmonyOS | `ohos.permission.GET_NETWORK_INFO`                | 蜂窝制式、注册状态、信号                        |
+| Android   | `INTERNET`                                        | CONF 测速的真实 HTTP 上下行流量                  |
+| Android   | `ACCESS_NETWORK_STATE`                            | 当前网络、链路带宽与 IPv4 / IPv6               |
+| HarmonyOS | `ohos.permission.INTERNET`                        | CONF 测速的真实 HTTP 上下行流量                  |
+| HarmonyOS | `ohos.permission.GET_NETWORK_INFO`                | 蜂窝制式、注册状态、信号、链路类型                |
 | HarmonyOS | `ohos.permission.GET_WIFI_INFO`                   | Wi‑Fi 连接信息、特性位与扫描列表                 |
 | iOS       | `NSLocationWhenInUseUsageDescription`             | iOS 13+ 读取 SSID 需「使用 App 期间」定位权限      |
 | iOS       | Access WiFi Information capability                | entitlements 中的 `wifi-info`，与定位权限缺一不可  |
@@ -142,21 +181,24 @@ HarmonyOS 两项权限为 `system_grant`，安装时授予，无运行时弹窗�
 
 - `NetworkRepository.kt`：`TelephonyCallback` 持续接收网络类型、小区与信号变化；`TrafficStats` 做 1 秒吞吐量采样。
 - `BandTables.kt`：NR / LTE 频段表，ARFCN → MHz → 频段号换算，处理 n77/n78 重叠。
-- `NetworkViewModel.kt`：1 秒轮询聚合状态。
-- Compose 三页：`ui/screens/CellularScreen.kt`、`WifiScreen.kt`、`ProtocolsScreen.kt`。
+- `SpeedConfig.kt` / `SpeedTester.kt`：CONF 解析、HTTP 流式测速、30 秒速率采样与连接类型识别。
+- `NetworkViewModel.kt`：1 秒轮询聚合状态与趋势缓冲。
+- Compose 四页：`ui/screens/CellularScreen.kt`、`WifiScreen.kt`、`SpeedTestScreen.kt`、`ProtocolsScreen.kt`。
 
 **HarmonyOS NEXT**
 
 - `@kit.TelephonyKit`：`radio.getRadioTech`、`getNetworkState`、`getSignalInformationSync`、`isNRSupported`，`data.getDefaultCellularDataSlotIdSync`。
 - `@kit.ConnectivityKit`：`wifiManager.getLinkedInfo`、`getIpInfo`、`getScanInfoList`、`isFeatureSupported`。
 - `@kit.NetworkKit`：`statistics.getCellularRxBytes/TxBytes`、`getIfaceRxBytes/TxBytes('wlan0')`。
+- `ets/data/SpeedConfig.ets` / `SpeedTester.ets`：CONF 解析与 `requestInStream` 流式测速。
 - `ets/data/BandTables.ets`、`ets/data/NetworkService.ets`、`ets/pages/Index.ets`。
 
 **iOS**
 
 - `NetworkService.swift`：`CTTelephonyNetworkInfo` 读取制式与运营商，`NWPathMonitor` 读取路径，`CNCopyCurrentNetworkInfo` 读取 SSID，`getifaddrs` 读取 IP。
 - `BandTables.swift`：与 Android / HarmonyOS 同源的 NR/LTE 频段表与 ARFCN 换算。
-- `Views/`：`CellularView.swift`、`WifiView.swift`、`ProtocolsView.swift` 三个 SwiftUI 页面。
+- `SpeedConfig.swift` / `SpeedTester.swift`：CONF 解析与 `URLSession` 测速。
+- `Views/`：`CellularView.swift`、`WifiView.swift`、`SpeedTestView.swift`、`ProtocolsView.swift` 四个 SwiftUI 页面。
 
 ---
 
@@ -164,7 +206,7 @@ HarmonyOS 两项权限为 `system_grant`，安装时授予，无运行时弹窗�
 
 这些是系统公开 API 的限制，不是应用缺陷：
 
-1. **无法读取基带完整支持频段列表**。应用展示的是当前驻网 / 扫描到的频段；完整列表属于调制解调器私有接口。
+1. **无法读取基带完整支持频段列表**。应用展示的是当前驻网 / 扫描到的频段；完整列表属于调制解调器私有接口。华为 Mate 60 系列及以后的新机系统进一步不再开放相关底层 API，应用会提示限制并以「运营商 5A」标注网络。
 2. **NSA 下 NR 小区不一定可见**。多数运营商在 EN‑DC 模式下只上报 LTE 服务小区。
 3. **鸿蒙公开 API 不提供当前 NR‑ARFCN、Cell ID 或小区频段**，因此鸿蒙版的 5G 频段页采用手动输入 ARFCN 后本地推算，而不是伪装成直接读取。
 4. **Wi‑Fi 能力没有独立的“支持列表”**。展示的是当前协商协议、AP 最高类别和特性位；能连上 Wi‑Fi 6/7 热点本身即说明终端支持对应协议。
@@ -228,8 +270,8 @@ HarmonyOS 两项权限为 `system_grant`，安装时授予，无运行时弹窗�
 
 ## 状态
 
-- Android 版：源码与 Debug APK 已重新编译验证（三色分级 + 信道强度图）。
-- HarmonyOS NEXT 版：ArkTS 编译、unsigned / signed HAP 打包均已验证；本次新增功能尚未回装 Mate70（需连接设备后 `hdc install`）。
+- Android 版：源码与 v1.3.0 Debug APK 已编译验证（CONF 测速、30 秒趋势、三色分级与信道强度图、5A 标注）。
+- HarmonyOS NEXT 版：ArkTS 编译、v1.3.0 unsigned / signed HAP 打包均已验证；本次新增功能尚未回装 Mate70（需连接设备后 `hdc install`）。
 - iOS 版：源码、工程配置与静态一致性检查已完成；当前 Windows 工作区无 Xcode，未编译、未真机运行。
 
-安装包通过 [GitHub Releases](https://github.com/Bizzardwm70/NetScope-/releases/tag/v1.0.0) 分发（Android APK 与 HarmonyOS HAP）。
+安装包通过 [GitHub Releases](https://github.com/Bizzardwm70/NetScope-/releases) 分发（Android APK 与 HarmonyOS HAP）。

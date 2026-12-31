@@ -1,13 +1,15 @@
 import { radio, data } from '@kit.TelephonyKit';
 import { wifiManager } from '@kit.ConnectivityKit';
-import { statistics } from '@kit.NetworkKit';
+import { connection, statistics } from '@kit.NetworkKit';
 import {
   ApItem,
   CellularSnapshot,
+  LinkInfo,
   SignalItem,
   Throughput,
   WifiSnapshot
 } from '../model/Models';
+import { DeviceProfile } from './DeviceProfile';
 
 let lastCellRx: number = -1;
 let lastCellTx: number = -1;
@@ -403,4 +405,85 @@ export async function readWifi(): Promise<WifiSnapshot> {
   snap.features = readWifiFeatures();
   snap.throughput = await sampleWifi();
   return snap;
+}
+
+function formatIpv4Int(value: number): string {
+  if (value === 0 || !isFinite(value)) {
+    return '—';
+  }
+  const unsigned: number = value >>> 0;
+  return [
+    unsigned & 0xFF,
+    (unsigned >>> 8) & 0xFF,
+    (unsigned >>> 16) & 0xFF,
+    (unsigned >>> 24) & 0xFF
+  ].join('.');
+}
+
+/** 识别当前默认网络路径与 IPv4 / IPv6 */
+export async function readLinkInfo(cell: CellularSnapshot, wifi: WifiSnapshot,
+  profile?: DeviceProfile): Promise<LinkInfo> {
+  const info: LinkInfo = new LinkInfo();
+  try {
+    const net: connection.NetHandle = connection.getDefaultNetSync();
+    const caps: connection.NetCapabilities = connection.getNetCapabilitiesSync(net);
+    const bearers: Array<connection.NetBearType> = caps.bearerTypes;
+    const kbps: number = caps.linkDownBandwidthKbps ?? 0;
+    const reported: string = kbps > 0 ? '上报 ' + (kbps / 1000).toFixed(0) + ' Mbps' : '';
+
+    if (bearers.includes(connection.NetBearType.BEARER_WIFI)) {
+      info.transport = 'Wi-Fi';
+      info.detail = [
+        wifi.ssid !== '—' ? wifi.ssid : '',
+        wifi.standard !== '—' ? wifi.standard : '',
+        wifi.linkSpeed > 0 ? '协商 ' + wifi.linkSpeed.toString() + ' Mbps' : '',
+        wifi.channel > 0 ? 'CH ' + wifi.channel.toString() : ''
+      ].filter((part: string) => part.length > 0).join(' · ') || 'Wi-Fi';
+      try {
+        info.ipv4 = formatIpv4Int(wifiManager.getIpInfo().ipAddress);
+        const ipv6: wifiManager.Ipv6Info = wifiManager.getIpv6Info();
+        info.ipv6 = ipv6.globalIpv6Address || ipv6.linkIpv6Address || '—';
+      } catch (err) {
+        info.ipv4 = '—';
+        info.ipv6 = '—';
+      }
+    } else if (bearers.includes(connection.NetBearType.BEARER_CELLULAR)) {
+      info.transport = '蜂窝移动数据';
+      if (profile !== undefined && profile.show5A) {
+        info.detail = profile.fiveALabel(cell.operator) + ' · 5G/4G 智能优选';
+      } else if (profile !== undefined && profile.apiRestricted) {
+        info.detail = [cell.operator !== '—' ? cell.operator : '', '5G/4G 智能优选']
+          .filter((part: string) => part.length > 0).join(' · ') || '移动数据';
+      } else {
+        info.detail = [cell.rat, cell.operator, cell.nsaState !== '—' ? cell.nsaState : '']
+          .filter((part: string) => part.length > 0 && part !== '—').join(' · ') || '移动数据';
+      }
+      info.ipv4 = '—';
+      info.ipv6 = '—';
+    } else if (bearers.includes(connection.NetBearType.BEARER_ETHERNET)) {
+      info.transport = '以太网 / USB 共享';
+      info.detail = reported.length > 0 ? reported : 'USB 2.0 · 480 Mbps（总线规格）';
+      info.ipv4 = '—';
+      info.ipv6 = '—';
+    } else if (bearers.includes(connection.NetBearType.BEARER_BLUETOOTH)) {
+      info.transport = '蓝牙网络共享';
+      info.detail = reported.length > 0 ? reported : '蓝牙 PAN';
+      info.ipv4 = '—';
+      info.ipv6 = '—';
+    } else if (bearers.includes(connection.NetBearType.BEARER_VPN)) {
+      info.transport = 'VPN';
+      info.detail = reported.length > 0 ? reported : '虚拟专用网络';
+      info.ipv4 = '—';
+      info.ipv6 = '—';
+    } else {
+      info.transport = '其他网络';
+      info.detail = reported.length > 0 ? reported : '—';
+      info.ipv4 = '—';
+      info.ipv6 = '—';
+    }
+  } catch (error) {
+    info.transport = '未知';
+    info.detail = '—';
+  }
+  return info;
 }

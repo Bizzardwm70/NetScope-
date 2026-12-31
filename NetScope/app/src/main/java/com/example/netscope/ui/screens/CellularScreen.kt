@@ -22,11 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.netscope.data.CellDisplay
 import com.example.netscope.data.CellularInfo
+import com.example.netscope.data.DeviceProfile
 import com.example.netscope.data.Throughput
 import com.example.netscope.ui.components.InfoCard
 import com.example.netscope.ui.components.InfoRow
 import com.example.netscope.ui.components.MetricTile
-import com.example.netscope.ui.components.NoteText
 import com.example.netscope.ui.components.SectionTitle
 import com.example.netscope.ui.components.SignalGrades
 import com.example.netscope.ui.components.SignalLegend
@@ -35,7 +35,11 @@ import com.example.netscope.ui.components.ToneBadge
 import java.util.Locale
 
 @Composable
-fun CellularScreen(info: CellularInfo, throughput: Throughput) {
+fun CellularScreen(
+    info: CellularInfo,
+    throughput: Throughput,
+    profile: DeviceProfile = DeviceProfile(),
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -50,28 +54,59 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
                 ) {
                     Column {
                         Text(
-                            text = info.displayNetwork,
+                            text = if (profile.show5A) {
+                                profile.fiveALabel(info.operator, info.simOperator)
+                            } else info.displayNetwork,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "当前数据网络",
+                            text = if (profile.show5A) DeviceProfile.FIVE_A_NOTE else "当前数据网络",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     ToneBadge(
-                        text = if (info.roaming) "漫游中" else "本地网络",
+                        text = if (profile.show5A) "5A 网络" else if (info.roaming) "漫游中" else "本地网络",
                         tone = if (info.roaming) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     )
                 }
                 InfoRow("运营商", info.operator)
                 InfoRow("SIM 运营商", info.simOperator)
-                InfoRow("实际接入", info.actualNetwork)
-                InfoRow("语音网络", info.voiceNetwork)
-                InfoRow("运营商标识", info.overrideNetwork)
+                if (!profile.apiRestricted) {
+                    InfoRow("实际接入", info.actualNetwork)
+                    InfoRow("语音网络", info.voiceNetwork)
+                    InfoRow("运营商标识", info.overrideNetwork)
+                }
                 InfoRow("SIM 状态", info.simState)
+            }
+        }
+
+        if (profile.apiRestricted) {
+            item {
+                InfoCard {
+                    Text(
+                        text = "系统 API 限制",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = DeviceProfile.API_NOTICE,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (profile.viaDroidBox || profile.isHarmonyNext) {
+                        Text(
+                            text = "当前运行于纯血鸿蒙" +
+                                if (profile.viaDroidBox) "卓易通转译环境" else "原生环境",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
 
@@ -112,10 +147,10 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
                         modifier = Modifier.weight(1f),
                     )
                 }
-                NoteText("估计带宽来自系统 NetworkCapabilities；实时速率按 1 秒窗口统计移动数据流量，不含 Wi-Fi。")
             }
         }
 
+        if (!profile.apiRestricted) {
         item {
             SectionTitle(
                 text = "信号质量",
@@ -133,8 +168,6 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
                 SignalMetricRow("LTE RSSI", info.signal.lteRssi, "dBm") { SignalGrades.rssi(it) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SignalLegend()
-                NoteText("分级阈值：RSRP ≥ -90 / < -105 dBm；RSRQ ≥ -10 / < -17 dB；" +
-                    "SINR ≥ 13 / < 0 dB；RSSI ≥ -65 / < -85 dBm。不同厂商口径略有差异。")
             }
         }
 
@@ -158,9 +191,9 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
                     ) {
                         info.observedBands.forEach { ToneBadge(it) }
                     }
-                    NoteText("n 开头为 5G NR 频段，B 开头为 LTE 频段。频段来自系统上报或 ARFCN 按 3GPP 频率栅格反推。")
                 }
             }
+        }
         }
 
         item {
@@ -173,7 +206,6 @@ fun CellularScreen(info: CellularInfo, throughput: Throughput) {
                     )
                 }
             }
-            NoteText("提示：部分机型/运营商会限制 CellInfo 与 ARFCN 的上报；非 SA 模式下 5G 小区可能不会出现在列表里。")
         }
     }
 }

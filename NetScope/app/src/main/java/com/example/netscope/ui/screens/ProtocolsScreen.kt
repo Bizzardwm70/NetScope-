@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.sp
 import com.example.netscope.data.CellularInfo
 import com.example.netscope.ui.components.InfoCard
 import com.example.netscope.ui.components.InfoRow
-import com.example.netscope.ui.components.NoteText
 import com.example.netscope.ui.components.SectionTitle
 import com.example.netscope.ui.components.ToneBadge
 
@@ -113,13 +112,6 @@ fun ProtocolsScreen(info: CellularInfo) {
                 InfoRow("数据承载", info.actualNetwork)
                 InfoRow("语音承载", info.voiceNetwork)
                 InfoRow("运营商标识", info.overrideNetwork)
-                NoteText(
-                    if (info.actualNetwork.contains("LTE") && info.displayNetwork.contains("5G")) {
-                        "当前为 NSA 模式：控制面锚定在 LTE，用户面可能叠加 NR 频段，因此实际接入显示为 4G 而界面显示 5G。"
-                    } else {
-                        "SA 模式下数据面与信令面都由 NR 承载；NSA 模式下由 LTE 锚定、NR 作为辅载波。"
-                    }
-                )
             }
         }
 
@@ -136,7 +128,6 @@ fun ProtocolsScreen(info: CellularInfo) {
                         info.observedBands.forEach { ToneBadge(it) }
                     }
                 }
-                NoteText("这里显示的是当前实际观测到的服务/邻区频段，并不等同于基带芯片支持的全部频段。")
             }
         }
 
@@ -144,16 +135,6 @@ fun ProtocolsScreen(info: CellularInfo) {
 
         protocols.forEach { protocol ->
             item { ProtocolCard(protocol) }
-        }
-
-        item {
-            SectionTitle("说明")
-            InfoCard {
-                NoteText(
-                    "Android 公开 API 不提供读取基带完整支持频段列表的能力。本页展示的是当前驻网/扫描到的频段，" +
-                        "以及 5G NR、4G LTE 和 3G 的标准协议要点。完整频段表需读取调制解调器私有接口（通常需系统签名或 Root）。"
-                )
-            }
         }
     }
 }
@@ -170,6 +151,11 @@ private fun ProtocolCard(protocol: Protocol) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             protocol.rows.forEach { (label, value) -> InfoRow(label, value) }
         }
-        NoteText(protocol.bands)
+        Text(
+            text = protocol.bands,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }

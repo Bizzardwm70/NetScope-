@@ -3,6 +3,7 @@ package com.example.netscope.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
 import android.net.wifi.ScanResult
@@ -31,6 +32,10 @@ import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.NetworkInterface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
@@ -343,12 +348,16 @@ class NetworkRepository(context: Context) {
             }
         val nearby = allAps.sortedByDescending { it.rssi }.take(8)
 
+        val txLinkSpeed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { info?.txLinkSpeedMbps }.getOrNull()?.takeIf { it > 0 }
+        } else null
+
         return WifiSnapshot(
             connected = connected,
             ssid = info?.ssid?.trim('"')?.takeIf { it.isNotBlank() } ?: "未连接",
             bssid = info?.bssid ?: "—",
             standard = standardName(standardId),
-            linkSpeedMbps = info?.linkSpeed?.takeIf { it > 0 },
+            linkSpeedMbps = txLinkSpeed ?: info?.linkSpeed?.takeIf { it > 0 },
             frequencyMhz = frequency,
             band = frequency?.let { bandOfFrequency(it) } ?: "—",
             channel = frequency?.let { channelOfFrequency(it) },
@@ -462,6 +471,94 @@ class NetworkRepository(context: Context) {
     private fun activeCapabilities(): NetworkCapabilities? {
         val network = connectivityManager.activeNetwork ?: return null
         return connectivityManager.getNetworkCapabilities(network)
+    }
+
+    /** 识别当前默认网络路径、IPv4/IPv6 与链路标注 */
+    @SuppressLint("MissingPermission")
+    fun readLinkInfo(
+        cellular: CellularInfo,
+        wifi: WifiSnapshot,
+        profile: DeviceProfile = DeviceProfile(),
+    ): LinkInfo {
+        val network = connectivityManager.activeNetwork
+        val caps = network?.let { connectivityManager.getNetworkCapabilities(it) }
+        val props: LinkProperties? = network?.let { connectivityManager.getLinkProperties(it) }
+        val iface = props?.interfaceName.orEmpty()
+
+        val ipv4 = LinkedHashSet<String>()
+        val ipv6 = LinkedHashSet<String>()
+        fun addAddress(address: InetAddress?) {
+            val host = address?.hostAddress ?: return
+            if (address is Inet6Address) ipv6.add(host) else if (address is Inet4Address) ipv4.add(host)
+        }
+        props?.linkAddresses?.forEach { addAddress(it.address) }
+        if (ipv4.isEmpty() && ipv6.isEmpty() && iface.isNotBlank()) {
+            runCatching { NetworkInterface.getByName(iface)?.inetAddresses?.toList() }
+                .getOrNull().orEmpty().forEach { addAddress(it) }
+        }
+
+        val transport = when {
+            caps == null -> "未知"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "蜂窝移动数据"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_USB) -> "USB 网络共享"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "以太网"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "蓝牙网络共享"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI_AWARE) -> "Wi-Fi Aware"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE) -> "卫星通信"
+            else -> "其他网络"
+        }
+        val isUsbTether = caps?.hasTransport(NetworkCapabilities.TRANSPORT_USB) == true ||
+            iface.startsWith("rndis") || iface.startsWith("usb")
+        val reportedKbps = caps?.linkDownstreamBandwidthKbps?.takeIf { it > 0 }
+
+        val detail = when {
+            transport == "Wi-Fi" -> listOfNotNull(
+                wifi.ssid.takeIf { wifi.connected && it != "未连接" },
+                wifi.standard.takeIf { it != "—" }?.substringBefore(" ("),
+                wifi.linkSpeedMbps?.let { "协商 $it Mbps" },
+                wifi.channel?.let { "CH $it" },
+            ).joinToString(" · ").ifBlank { "Wi-Fi" }
+
+            transport == "蜂窝移动数据" -> when {
+                profile.show5A -> profile.fiveALabel(cellular.operator, cellular.simOperator) +
+                    " · 5G/4G 智能优选"
+                profile.apiRestricted -> listOfNotNull(
+                    cellular.operator.takeIf { it != "—" },
+                    "5G/4G 智能优选",
+                ).joinToString(" · ").ifBlank { "移动数据" }
+                else -> listOfNotNull(
+                    cellular.displayNetwork.takeIf { it != "—" },
+                    cellular.operator.takeIf { it != "—" },
+                    cellular.cells.filter { it.serving }.map { it.band }
+                        .ifEmpty { cellular.observedBands }.take(3)
+                        .joinToString("/").takeIf { it.isNotBlank() },
+                ).joinToString(" · ").ifBlank { "移动数据" }
+            }
+
+            isUsbTether -> "USB 网络共享 · ${
+                if (reportedKbps != null) "上报 ${reportedKbps / 1000} Mbps"
+                else "USB 2.0 · 480 Mbps（总线规格）"
+            }"
+
+            transport == "以太网" -> "以太网 · ${
+                if (reportedKbps != null) "上报 ${reportedKbps / 1000} Mbps"
+                else "速率未上报"
+            }"
+
+            transport == "蓝牙网络共享" -> "蓝牙 PAN · 网络共享"
+            transport == "VPN" -> "虚拟专用网络"
+            else -> iface.ifBlank { "—" }
+        }
+
+        return LinkInfo(
+            transport = transport,
+            detail = detail,
+            ipv4 = ipv4.toList(),
+            ipv6 = ipv6.toList(),
+            interfaceName = iface.ifBlank { null },
+        )
     }
 
     // ---------------- 工具 ----------------

@@ -1,6 +1,6 @@
 # NetScope iOS
 
-NetScope 网络频谱仪的 iOS 版本。SwiftUI + Swift 5，部署目标 iOS 16.0，无任何第三方依赖、不联网、不上传数据。
+NetScope 网络频谱仪的 iOS 版本。SwiftUI + Swift 5，部署目标 iOS 16.0，无第三方依赖；网络状态读取仅用公开 API，测速功能会向 CONF 配置的服务器发送真实 HTTP 流量。
 
 > **重要**：iOS 的系统沙盒比 Android / HarmonyOS NEXT 严格得多。频段号、NR-ARFCN、信号 dBm、实时流量速率、Wi-Fi 协商协议与信道这些信息，Apple **没有向第三方 App 开放公开 API**。本版本只呈现系统真正允许读取的数据，并在界面中逐项标明不可用项——不生成伪数据，也不使用会导致 App Store 拒审的私有 API。
 
@@ -35,6 +35,11 @@ NetScope 网络频谱仪的 iOS 版本。SwiftUI + Swift 5，部署目标 iOS 16
 - 定位权限未授予时给出配置指引
 - **Wi‑Fi 信道强度图**：手动录入信道与 RSSI，柱状图按绿强 / 黄中 / 红弱分级
 - 协商协议、信道、频段、链路速率明确标注为系统不提供
+
+### 测速
+- 导入 `.conf` 文件或粘贴 CONF 文本，也可设置时长 / 流量上限 / 方向 / 测速地址；默认无限制流量
+- `URLSession` 流式下载与分块上传，显示实时上下行速率与近 30 秒趋势
+- 标注 IPv4 / IPv6、Wi-Fi 名称、蜂窝运营商 / 制式、以太网 / USB 2.0 480 Mbps 总线规格；系统未开放的协商速率与频段明确标出
 
 ### 通信协议
 - 当前识别出的制式与代际
@@ -78,9 +83,12 @@ xcodebuild -project NetScopeiOS.xcodeproj \
 | `NetworkService.swift` | CoreTelephony 制式与运营商、`NWPathMonitor` 路径、`CNCopyCurrentNetworkInfo` SSID、`getifaddrs` IP |
 | `BandTables.swift` | NR/LTE 频段表与 ARFCN→频率换算，与 Android / HarmonyOS 版本同源 |
 | `Models.swift` | 数据快照与能力说明模型 |
+| `SpeedConfig.swift` | CONF 解析 / 生成、测速结果模型、`getifaddrs` IPv4/IPv6 读取 |
+| `SpeedTester.swift` | `URLSession` 流式测速引擎 |
 | `Views/Components.swift` | 主题、卡片、信息行、状态横幅，以及三色分级、信道强度图组件 |
 | `Views/CellularView.swift` | 蜂窝网络页 |
 | `Views/WifiView.swift` | Wi-Fi 页 |
+| `Views/SpeedTestView.swift` | 测速页 |
 | `Views/ProtocolsView.swift` | 通信协议页 |
 | `Resources/Info.plist` | 权限声明与启动配置 |
 
@@ -140,4 +148,4 @@ NetScopeiOS/
 - HarmonyOS NEXT：`../NetScopeHarmony/`
 - GitHub：https://github.com/Bizzardwm70/NetScope-
 
-三个版本共用同一套频段表与能力边界说明，功能差异来自各平台公开 API 的开放程度。
+三个版本共用同一套频段表与能力边界说明，功能差异来自各平台公开 API 的开放程度。「运营商 5A」标注仅适用于华为 Mate 60 系列及以后的纯血鸿蒙设备（含卓易通转译安卓版与鸿蒙原生版），iOS 不涉及。

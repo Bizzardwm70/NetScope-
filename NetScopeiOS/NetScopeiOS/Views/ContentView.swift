@@ -20,6 +20,13 @@ struct ContentView: View {
             }
 
             NavigationStack {
+                SpeedTestView(service: service)
+            }
+            .tabItem {
+                Label("测速", systemImage: "speedometer")
+            }
+
+            NavigationStack {
                 ProtocolsView(service: service)
             }
             .tabItem {

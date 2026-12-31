@@ -16,6 +16,9 @@
 		B10000000000000000000007 /* WifiView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* WifiView.swift */; };
 		B10000000000000000000008 /* ProtocolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* ProtocolsView.swift */; };
 		B10000000000000000000009 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* Components.swift */; };
+		B1000000000000000000000C /* SpeedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* SpeedConfig.swift */; };
+		B1000000000000000000000D /* SpeedTester.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* SpeedTester.swift */; };
+		B1000000000000000000000E /* SpeedTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000F /* SpeedTestView.swift */; };
 		B1000000000000000000000B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -32,6 +35,9 @@
 		A1000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1000000000000000000000B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A1000000000000000000000C /* NetScopeiOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NetScopeiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000000000000000000000D /* SpeedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedConfig.swift; sourceTree = "<group>"; };
+		A1000000000000000000000E /* SpeedTester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedTester.swift; sourceTree = "<group>"; };
+		A1000000000000000000000F /* SpeedTestView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedTestView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -61,6 +67,8 @@
 				A10000000000000000000003 /* NetworkService.swift */,
 				A10000000000000000000004 /* BandTables.swift */,
 				A10000000000000000000005 /* ContentView.swift */,
+				A1000000000000000000000D /* SpeedConfig.swift */,
+				A1000000000000000000000E /* SpeedTester.swift */,
 				C10000000000000000000003 /* Views */,
 				C10000000000000000000004 /* Resources */,
 			);
@@ -74,6 +82,7 @@
 				A10000000000000000000006 /* CellularView.swift */,
 				A10000000000000000000007 /* WifiView.swift */,
 				A10000000000000000000008 /* ProtocolsView.swift */,
+				A1000000000000000000000F /* SpeedTestView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -173,6 +182,9 @@
 				B10000000000000000000006 /* CellularView.swift in Sources */,
 				B10000000000000000000007 /* WifiView.swift in Sources */,
 				B10000000000000000000008 /* ProtocolsView.swift in Sources */,
+				B1000000000000000000000C /* SpeedConfig.swift in Sources */,
+				B1000000000000000000000D /* SpeedTester.swift in Sources */,
+				B1000000000000000000000E /* SpeedTestView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

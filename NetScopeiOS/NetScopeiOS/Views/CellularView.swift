@@ -40,7 +40,6 @@ struct CellularView: View {
                 signalCard
                 throughputCard
                 arfcnCard
-                capabilityCard
             }
             .padding(16)
         }
@@ -79,10 +78,6 @@ struct CellularView: View {
 
     private var signalCard: some View {
         SectionCard(title: "信号参数三色评估", icon: "barometer") {
-            Text("iOS 不提供信号原始测量值。输入数值后按绿强 / 黄中 / 红弱实时分级。")
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
-
             SignalInputRow(label: "RSRP", unit: "dBm", text: $rsrpText,
                            grade: SignalGrades.rsrp(Int(rsrpText)))
             SignalInputRow(label: "RSRQ", unit: "dB", text: $rsrqText,
@@ -92,9 +87,6 @@ struct CellularView: View {
 
             Divider().background(Theme.cardBorder)
             SignalLegend()
-            Text("RSRP ≥ -90 / < -105 dBm　RSRQ ≥ -10 / < -17 dB　SINR ≥ 13 / < 0 dB")
-                .font(.caption2)
-                .foregroundStyle(Theme.textSecondary)
         }
     }
 
@@ -109,18 +101,11 @@ struct CellularView: View {
                 Divider().frame(height: 40).overlay(Theme.cardBorder)
                 BigValue(label: "上行", value: "不可用", color: Theme.textSecondary)
             }
-            Text("如需测速，请使用系统网络工具或自行接入测速服务；本 App 不联网、不上传数据。")
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
         }
     }
 
     private var arfcnCard: some View {
         SectionCard(title: "NR 频段推算", icon: "waveform.path.ecg") {
-            Text("iOS 不提供当前 NR-ARFCN。输入 ARFCN 后按 3GPP TS 38.104 频率栅格本地推算频段。")
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
-
             HStack {
                 TextField("例如 627264（n78）", text: $arfcnText)
                     .keyboardType(.numberPad)

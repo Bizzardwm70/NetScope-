@@ -85,6 +85,13 @@ export class WifiSnapshot {
   error: string = '';
 }
 
+export class LinkInfo {
+  transport: string = '—';
+  detail: string = '—';
+  ipv4: string = '—';
+  ipv6: string = '—';
+}
+
 export class BandResult {
   arfcn: number = 0;
   frequencyMhz: number = 0;

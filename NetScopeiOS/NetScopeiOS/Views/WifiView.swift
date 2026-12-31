@@ -24,7 +24,6 @@ struct WifiView: View {
                 }
                 linkCard
                 channelCard
-                capabilityCard
             }
             .padding(16)
         }
@@ -67,17 +66,11 @@ struct WifiView: View {
                 Divider().frame(height: 40).overlay(Theme.cardBorder)
                 BigValue(label: "频段", value: "不可用", color: Theme.textSecondary)
             }
-            Text("Android 与 HarmonyOS 版本可以读取这些字段；iOS 版本受系统沙盒限制，无法提供。")
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
         }
     }
 
     private var channelCard: some View {
         SectionCard(title: "Wi-Fi 信道强度图", icon: "chart.bar.xaxis") {
-            Text("iOS 不公开扫描结果。手动录入信道与 RSSI 后，柱状图按绿强 / 黄中 / 红弱分级；描边柱为标注的当前信道。")
-                .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
 
             ChannelStrengthChart(items: channelItems)
 
